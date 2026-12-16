@@ -1,0 +1,10 @@
+{
+  "name": "irq-synth",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IRQ (11-Engine Process-Hijacking Synthesizer) + BitLoom (4-Channel Predictive Bytebeat A/V Synth)",
+  "scripts": {
+    "dev": "npx --yes serve -l 3000 .",
+    "link-bridge": "node link-bridge.js"
+  }
+}

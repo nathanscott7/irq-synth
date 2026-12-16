@@ -1,0 +1,2683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IRQ — Interrupt Request · Process-Hijacking Synthesizer</title>
+  <meta name="description" content="Dual-slot browser synthesizer with 11 hijacked computer-process engines (LZ77+Paeth, IEEE-754 FloatPun, SUBLEQ VM, Hilbert Stereo, Thue-Morse, 1D CA, CacheBeat, TCP, GC Heap, BWT+MTF, Memory-Bus Surfer), Ableton Link, Microtonal Scala, and Alesis VI49 MIDI." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/styles/theme.css" />
+  <script src="/js/nav.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+    .knob-wrap { user-select: none; -webkit-user-select: none; touch-action: none; }
+    .knob-svg { cursor: ns-resize; transition: transform 0.12s ease; }
+    .knob-svg:hover { transform: scale(1.04); }
+    .knob-svg:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 9999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="range"] { accent-color: var(--primary); }
+    .slot-card.is-selected {
+      border-color: var(--primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+    .eng-pill.is-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .piano-bed { position: relative; user-select: none; -webkit-user-select: none; touch-action: none; }
+    .white-key {
+      position: relative; background: var(--background); border: 1px solid var(--border);
+      color: var(--foreground); transition: background-color 0.06s ease;
+    }
+    .white-key.is-down { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .black-key {
+      position: absolute; top: 0; z-index: 10; background: var(--foreground); color: var(--background);
+      border: 1px solid var(--border); transition: background-color 0.06s ease;
+    }
+    .black-key.is-down { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .micro-key { background: var(--background); border: 1px solid var(--border); color: var(--foreground); transition: background-color 0.06s ease; }
+    .micro-key.is-octave { border-top: 3px solid var(--chart-4); }
+    .micro-key.is-down { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen antialiased">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-3.5">
+
+    <!-- =================================================================== -->
+    <!-- TOP HEADER: TRANSPORT, GLOBAL TEMPO, LINK, MIDI/VI49 & WAV          -->
+    <!-- =================================================================== -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button
+            id="playBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 active:scale-[0.98] transition cursor-pointer shrink-0"
+            aria-pressed="false"
+          >
+            <svg id="playIcon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4 2.5v11l9.5-5.5L4 2.5z"/>
+            </svg>
+            <span id="playLabel">Play</span>
+          </button>
+          <button id="resyncBtn" type="button" class="px-2.5 py-2 rounded-lg text-xs font-mono font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer shrink-0" title="Reset both engines & snap phase to Bar 1.1">
+            |◀ Reset
+          </button>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight truncate font-mono">
+              IRQ <span class="font-sans font-normal text-[var(--muted-foreground)] text-xs sm:text-sm">· Interrupt Request · 11-Engine Process Synth</span>
+            </h1>
+            <p id="headerSub" class="text-xs text-[var(--muted-foreground)] truncate">
+              Hijacking deterministic computer processes at audio rate
+            </p>
+          </div>
+        </div>
+
+        <!-- Global Tempo + Phase + Link -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1 text-xs">
+            <button id="bpmDown" type="button" class="px-1 font-mono hover:text-[var(--primary)] cursor-pointer">−</button>
+            <input id="globalBpmInput" type="number" min="40" max="240" step="0.5" value="120" aria-label="Global BPM" class="w-12 bg-transparent text-center font-mono font-semibold tabular-nums focus:outline-none" />
+            <button id="bpmUp" type="button" class="px-1 font-mono hover:text-[var(--primary)] cursor-pointer">+</button>
+            <span class="text-[var(--muted-foreground)] font-mono">BPM</span>
+            <button id="tapBtn" type="button" class="ml-1 px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer font-medium">Tap</button>
+          </div>
+
+          <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5">
+            <div id="beatLeds" class="flex items-center gap-1"></div>
+            <span id="barBeatReadout" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)] pl-1">1.1</span>
+          </div>
+
+          <button id="linkDrawerBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">
+            <span id="linkDot" class="w-2 h-2 rounded-full bg-[var(--chart-1)]"></span>
+            <span id="linkBtnLabel">Link</span>
+          </button>
+        </div>
+
+        <!-- MIDI / VI49 / Filter / Vol / WAV -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="filterToggle" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">DAC: Warm</button>
+          <button id="midiBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">MIDI</button>
+          <button id="vi49Btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer" title="Alesis VI49 Auto-Map status & reference">
+            <span id="vi49Dot" class="w-2 h-2 rounded-full bg-[var(--chart-1)]"></span>
+            <span id="vi49Label">VI49</span>
+          </button>
+          <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1">
+            <span>Vol</span>
+            <input id="volSlider" type="range" min="0" max="100" value="44" class="w-14 cursor-pointer" />
+          </label>
+          <button id="exportBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer" title="Export 8-second stereo 16-bit WAV">WAV</button>
+        </div>
+      </div>
+
+      <!-- Collapsible Ableton Link Drawer -->
+      <div id="linkDrawer" class="hidden bg-[var(--background)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-semibold">Ableton Link &amp; Clock Sync</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="browserLinkBtn" type="button" class="px-2.5 py-1 rounded-md font-medium border border-[var(--border)] cursor-pointer">Browser Link: ON</button>
+            <button id="midiClockBtn" type="button" class="px-2.5 py-1 rounded-md font-medium border border-[var(--border)] cursor-pointer">MIDI Clock: ON</button>
+            <input id="linkWsUrl" type="text" value="ws://localhost:20880" class="w-44 bg-[var(--card)] border border-[var(--border)] rounded-md px-2 py-1 font-mono text-xs" />
+            <button id="linkWsBtn" type="button" class="px-2.5 py-1 rounded-md font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Connect Bridge</button>
+            <button id="copyBridgeBtn" type="button" class="px-2.5 py-1 rounded-md font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Copy Node Bridge</button>
+          </div>
+        </div>
+        <div id="linkStatusText" class="text-[var(--muted-foreground)]">Browser Link ready (auto-syncs across open tabs). Connect MIDI Clock or local Node Link Bridge for desktop Ableton Live.</div>
+      </div>
+
+      <!-- Collapsible Alesis VI49 Drawer -->
+      <div id="vi49Drawer" class="hidden bg-[var(--background)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold">Alesis VI49 Auto-Map</span>
+            <span id="vi49StatusBadge" class="font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">Profile Active · Auto-detects VI49 USB</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="vi49PadCh" class="bg-[var(--card)] border border-[var(--border)] rounded-md px-2 py-1 font-mono text-xs cursor-pointer">
+              <option value="auto" selected>Pads: Ch 10 / Ch 2</option>
+              <option value="1">Pads: Ch 1 (36–51)</option>
+              <option value="off">Pads: Off (Keys Only)</option>
+            </select>
+            <span id="midiMon" class="font-mono text-[var(--foreground)]">MIDI: idle</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[var(--muted-foreground)]">
+          <div><strong class="text-[var(--foreground)]">Knobs K1–K6 (CC20–25):</strong> Active Engine's 6 parameters</div>
+          <div><strong class="text-[var(--foreground)]">Knobs K7–K12 (CC26–31):</strong> IRQ A/B Vol, Pan, Cross-IRQ, Master Vol</div>
+          <div><strong class="text-[var(--foreground)]">Pads 1–11 (N36–46):</strong> Switch Engine · <strong class="text-[var(--foreground)]">P12–16:</strong> A/B On, Swap, Cross-IRQ, Mutate</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- DUAL-SLOT ENGINE MIXER (IRQ A + CROSS-INTERRUPT + IRQ B)            -->
+    <!-- =================================================================== -->
+    <section class="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+      <!-- IRQ A Slot -->
+      <div id="slotCardA" class="slot-card md:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 cursor-pointer is-selected">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: var(--chart-1);"></span>
+            <span class="text-xs font-mono font-bold">IRQ A</span>
+            <span id="slotNameA" class="text-xs font-semibold truncate">LZ77 + PNG Paeth</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="slotOnA" type="button" class="px-2 py-0.5 rounded text-xs font-mono font-semibold border cursor-pointer">ON</button>
+            <select id="slotMultA" aria-label="IRQ A clock multiplier" class="bg-[var(--background)] border border-[var(--border)] rounded px-1 py-0.5 text-xs font-mono cursor-pointer">
+              <option value="0.5">÷2</option><option value="1" selected>1×</option><option value="2">2×</option>
+            </select>
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-[var(--background)] rounded-full overflow-hidden">
+          <div id="meterA" class="h-full rounded-full" style="width: 0%; background: var(--chart-1);"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]"><span class="font-mono">Vol</span><input id="volA" type="range" min="0" max="100" value="85" class="w-full" /></label>
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]"><span class="font-mono">Pan</span><input id="panA" type="range" min="-100" max="100" value="-20" class="w-full" /></label>
+        </div>
+      </div>
+
+      <!-- Cross-Interrupt Bridge -->
+      <div class="md:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-col justify-between gap-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-mono font-semibold">CROSS-IRQ</span>
+          <button id="crossModeBtn" type="button" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono cursor-pointer" title="Cross-interrupt modulation type (IRQ A -> IRQ B)">MOD</button>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between text-[var(--muted-foreground)]"><span>A → B Depth</span><span id="crossVal" class="font-mono text-[var(--foreground)]">0%</span></div>
+          <input id="crossSlider" type="range" min="0" max="100" value="0" class="w-full" />
+        </div>
+      </div>
+
+      <!-- IRQ B Slot -->
+      <div id="slotCardB" class="slot-card md:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 cursor-pointer">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: var(--chart-2);"></span>
+            <span class="text-xs font-mono font-bold">IRQ B</span>
+            <span id="slotNameB" class="text-xs font-semibold truncate">SUBLEQ 256B VM</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="slotOnB" type="button" class="px-2 py-0.5 rounded text-xs font-mono font-semibold border cursor-pointer">OFF</button>
+            <select id="slotMultB" aria-label="IRQ B clock multiplier" class="bg-[var(--background)] border border-[var(--border)] rounded px-1 py-0.5 text-xs font-mono cursor-pointer">
+              <option value="0.5">÷2</option><option value="1" selected>1×</option><option value="2">2×</option>
+            </select>
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-[var(--background)] rounded-full overflow-hidden">
+          <div id="meterB" class="h-full rounded-full" style="width: 0%; background: var(--chart-2);"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]"><span class="font-mono">Vol</span><input id="volB" type="range" min="0" max="100" value="78" class="w-full" /></label>
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]"><span class="font-mono">Pan</span><input id="panB" type="range" min="-100" max="100" value="25" class="w-full" /></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 11-ENGINE SELECTOR MATRIX FOR ACTIVE SLOT                           -->
+    <!-- =================================================================== -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span id="editingSlotBadge" class="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">Editing IRQ A</span>
+          <span class="text-xs text-[var(--muted-foreground)]">Select any of the 11 hijacked computer-process engines</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs">
+          <button id="mutateBtn" type="button" class="px-2.5 py-1 rounded-md font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Mutate Engine</button>
+          <button id="resetEngBtn" type="button" class="px-2.5 py-1 rounded-md font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Reboot Process</button>
+        </div>
+      </div>
+      <div id="engineGrid" class="flex flex-wrap gap-1.5"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MAIN WORKSPACE: BESPOKE PROCESS VISUALIZER + 6 ENGINE KNOBS         -->
+    <!-- =================================================================== -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- LEFT (6 cols): Live Process Visualizer + Scope -->
+      <section class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 id="engTitle" class="text-sm font-semibold truncate">LZ77 + PNG Paeth Decompressor</h2>
+            <p id="engDesc" class="text-xs text-[var(--muted-foreground)] truncate">Self-overlapping dictionary backreferences as Karplus-Strong delay lines</p>
+          </div>
+          <span id="engTelemetry" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0 bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-0.5">Live Process</span>
+        </div>
+
+        <!-- Primary Bespoke Process Canvas -->
+        <div class="w-full rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--background)]">
+          <canvas id="procCanvas" class="w-full h-64 sm:h-72 block"></canvas>
+        </div>
+
+        <!-- Compact Stereo Scope / File-Drop Bar (shown for Bus-Surf) -->
+        <div id="busSurfFileBar" class="hidden flex-wrap items-center justify-between gap-2 bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs">
+          <span id="busFileLabel" class="font-mono text-[var(--muted-foreground)] truncate">ROM: Built-in 8×8 Bitmap Font (2048 B)</span>
+          <label class="px-2.5 py-1 rounded-md font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">
+            Load Any Binary File
+            <input id="busFileInput" type="file" class="hidden" />
+          </label>
+        </div>
+
+        <div class="w-full rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--background)]">
+          <canvas id="scopeCanvas" class="w-full h-24 block"></canvas>
+        </div>
+      </section>
+
+      <!-- RIGHT (6 cols): Engine Modes, Presets, 6 Knobs & Microtonal Scale -->
+      <div class="lg:col-span-6 space-y-4 min-w-0">
+
+        <!-- Engine Presets & Mode Switcher -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+            <span class="text-sm font-semibold">Process Controls &amp; Presets</span>
+            <div id="engPresetBar" class="flex flex-wrap items-center gap-1 text-xs"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">Algorithm Variant</span>
+            <div id="engModeBar" class="inline-flex flex-wrap bg-[var(--background)] border border-[var(--border)] rounded-lg p-0.5 gap-0.5"></div>
+          </div>
+
+          <!-- 6 Orthogonal Engine Knobs (Mapped to VI49 K1-K6!) -->
+          <div id="engKnobs" class="grid grid-cols-3 gap-3 justify-items-center pt-1"></div>
+        </section>
+
+        <!-- Microtonal Scale & Scala (.scl) Quantizer -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-4);"></span>
+              <h2 class="text-sm font-semibold">Tuning &amp; Scala (.scl) Quantizer</h2>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="scaleToggleBtn" type="button" class="px-2.5 py-1 rounded-md font-semibold border border-[var(--border)] cursor-pointer">Scale: OFF</button>
+              <label class="px-2.5 py-1 rounded-md font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">
+                Import .scl
+                <input id="sclFileInput" type="file" accept=".scl,.txt" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <select id="scaleSelect" aria-label="Scale selector" class="sm:col-span-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs font-medium cursor-pointer"></select>
+            <select id="keyRootSelect" aria-label="Root note" class="sm:col-span-4 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs font-mono cursor-pointer"></select>
+          </div>
+          <div id="scaleInfo" class="text-[var(--muted-foreground)] font-mono truncate">Free pitch · Enable Scale to snap keyboard &amp; melodic engines to microtonal ratios</div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- PLAYABLE VIRTUAL / MIDI / MICROTONAL KEYBOARD                       -->
+    <!-- =================================================================== -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold">Keyboard &amp; Pitch Trigger</h2>
+          <div id="kbdModeGroup" class="inline-flex bg-[var(--background)] border border-[var(--border)] rounded-lg p-0.5">
+            <button type="button" data-km="free" class="km-btn px-2 py-1 rounded-md font-medium cursor-pointer">Drone / Pitch</button>
+            <button type="button" data-km="gate" class="km-btn px-2 py-1 rounded-md font-medium cursor-pointer">Key Gate</button>
+          </div>
+          <button id="latchBtn" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Hold: OFF</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1">
+            <button id="octDown" type="button" class="px-1 font-mono cursor-pointer">−</button>
+            <span id="octLabel" class="font-mono font-semibold">Oct 3</span>
+            <button id="octUp" type="button" class="px-1 font-mono cursor-pointer">+</button>
+          </div>
+          <span id="noteReadout" class="font-mono text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1">QWERTY Z–M / Q–U · Space: Play</span>
+        </div>
+      </div>
+      <div id="keyboardContainer" class="w-full overflow-x-auto no-scrollbar"></div>
+    </section>
+
+  </div>
+
+  <script>
+  (() => {
+    // =========================================================================
+    // 1. MICROTONAL & SCALA (.SCL) ENGINE
+    // =========================================================================
+
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const edo = (n, eq = 1200) => Array.from({ length: n }, (_, i) => (eq * (i + 1)) / n);
+    const rat = (a, b = 1) => 1200 * Math.log2(a / b);
+
+    const SCALES = [
+      { id: 'minor_pent', name: 'Minor Pentatonic (12-TET)', group: '12-TET', steps: [300, 500, 700, 1000, 1200] },
+      { id: 'dorian', name: 'Dorian Mode (12-TET)', group: '12-TET', steps: [200, 300, 500, 700, 900, 1000, 1200] },
+      { id: 'hirajoshi', name: 'Hirajoshi (5-Tone)', group: '12-TET', steps: [200, 300, 700, 800, 1200] },
+      { id: 'ji5', name: '5-Limit Just Intonation', group: 'Microtonal', steps: [rat(9,8), rat(5,4), rat(4,3), rat(3,2), rat(5,3), rat(15,8), 1200] },
+      { id: 'edo19', name: '19-EDO (Microtonal)', group: 'Microtonal', steps: edo(19) },
+      { id: 'edo22', name: '22-EDO', group: 'Microtonal', steps: edo(22) },
+      { id: 'edo31', name: '31-EDO Meantone', group: 'Microtonal', steps: edo(31) },
+      { id: 'bohlen', name: 'Bohlen-Pierce (13-ED3 Tritave)', group: 'Microtonal', steps: edo(13, rat(3, 1)) },
+      { id: 'slendro', name: 'Javanese Slendro (5-Tone)', group: 'Microtonal', steps: [231, 474, 717, 955, 1200] },
+      { id: 'pelog', name: 'Balinese Pelog (7-Tone)', group: 'Microtonal', steps: [120, 270, 540, 670, 785, 950, 1200] },
+      { id: 'maqam', name: 'Maqam Rast (Quarter-Tone)', group: 'Microtonal', steps: [200, 350, 500, 700, 900, 1050, 1200] }
+    ];
+
+    function parseScalaFile(text, fallbackName = 'Imported Scala') {
+      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(l => !l.startsWith('!'));
+      if (lines.length < 2) throw new Error('Missing description or note count');
+      const desc = lines[0] || fallbackName;
+      const count = parseInt(lines[1], 10);
+      if (!Number.isFinite(count) || count < 1 || count > 128) throw new Error('Invalid note count');
+      const steps = [];
+      for (let i = 2; i < lines.length && steps.length < count; i++) {
+        if (!lines[i]) continue;
+        const tok = lines[i].split(/\s+/)[0];
+        let c;
+        if (tok.includes('.')) c = parseFloat(tok);
+        else if (tok.includes('/')) { const [n, d] = tok.split('/').map(Number); c = 1200 * Math.log2(n / d); }
+        else c = 1200 * Math.log2(parseFloat(tok));
+        if (!Number.isFinite(c)) throw new Error(`Bad pitch "${tok}"`);
+        steps.push(c);
+      }
+      if (steps.length < count) throw new Error('Incomplete pitch list');
+      return { id: 'scl_' + Date.now(), name: desc.slice(0, 42), group: 'Imported .scl', steps };
+    }
+
+    const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    function getActiveScale() { return SCALES.find(s => s.id === app.scaleId) || SCALES[0]; }
+    function degreeToHz(degIdx, scale, rootMidi) {
+      const N = scale.steps.length, per = scale.steps[N - 1] || 1200;
+      const eq = Math.floor(degIdx / N), deg = ((degIdx % N) + N) % N;
+      const cents = eq * per + (deg === 0 ? 0 : scale.steps[deg - 1]);
+      return midiToHz(rootMidi) * Math.pow(2, cents / 1200);
+    }
+    function quantizeHz(hz) {
+      if (!app.scaleEnabled) return hz;
+      const scale = getActiveScale();
+      const rootMidi = (app.kbdOctave + 1) * 12 + app.keyRoot;
+      const baseHz = midiToHz(rootMidi);
+      const per = scale.steps[scale.steps.length - 1] || 1200;
+      const totalCents = 1200 * Math.log2(Math.max(20, hz) / baseHz);
+      const eq = Math.floor(totalCents / per);
+      const rem = ((totalCents % per) + per) % per;
+      const cands = [0, ...scale.steps];
+      let best = 0, diff = 1e9;
+      for (const c of cands) { const d = Math.abs(c - rem); if (d < diff) { diff = d; best = c; } }
+      return baseHz * Math.pow(2, (eq * per + best) / 1200);
+    }
+    function hzToNote(hz) {
+      if (!hz || hz < 18) return '—';
+      const m = Math.round(69 + 12 * Math.log2(hz / 440));
+      return `${NOTE_NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
+    }
+
+    // =========================================================================
+    // 2. STRUCTURED BINARY ROMS (FOR BUS-SURF ENGINE)
+    // =========================================================================
+
+    function buildStructuredROMs() {
+      // 1) Synthetic 8x8 ASCII-like Bitmap Font ROM (2048 bytes)
+      const font = new Uint8Array(2048);
+      for (let g = 0; g < 256; g++) {
+        for (let row = 0; row < 8; row++) {
+          const sym = (row === 0 || row === 7) ? ((g & 3) ? 0x7E : 0x3C)
+            : (((g * 13 + row * 29) ^ (g >> 1)) & 0x7E) | 0x42;
+          font[g * 8 + row] = sym & 255;
+        }
+      }
+      // 2) Synthetic PNG Header + IHDR + IDAT + CRC chunks (2048 bytes)
+      const png = new Uint8Array(2048);
+      const sig = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82];
+      for (let i = 0; i < 2048; i++) {
+        if (i < sig.length) png[i] = sig[i];
+        else if ((i & 63) < 8) png[i] = [0, 0, 0, 56, 73, 68, 65, 84][i & 7];
+        else png[i] = ((i * 7 ^ (i >> 2) * 31) + ((i & 15) << 3)) & 255;
+      }
+      // 3) Virtual 6502 / WASM Opcode Table ROM (2048 bytes)
+      const ops = new Uint8Array(2048);
+      const opSeq = [0xA9, 0x8D, 0x69, 0x4A, 0x29, 0x09, 0x49, 0xE8, 0xCA, 0xD0, 0x4C, 0x20, 0x60, 0xEA, 0x85, 0xA5];
+      for (let i = 0; i < 2048; i++) {
+        ops[i] = (i % 3 === 0) ? opSeq[(i * 5 + (i >> 4)) & 15] : ((i * 17 ^ (i >> 3)) & 255);
+      }
+      return { font, png, ops, custom: null, customName: '' };
+    }
+    const ROMS = buildStructuredROMs();
+
+    // =========================================================================
+    // 3. ALL 11 HIJACKED COMPUTER-PROCESS ENGINES + CUSTOM VISUALIZERS
+    // =========================================================================
+
+    function popcount32(x) {
+      x = x - ((x >>> 1) & 0x55555555);
+      x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+      return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
+    }
+
+    function paethPredictor(a, b, c) {
+      const p = a + b - c;
+      const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+    }
+
+    function hilbertD2XY(order, d) {
+      const n = 1 << order;
+      let rx, ry, x = 0, y = 0, t = d & ((n * n) - 1);
+      for (let s = 1; s < n; s <<= 1) {
+        rx = 1 & (t >>> 1);
+        ry = 1 & (t ^ rx);
+        if (ry === 0) {
+          if (rx === 1) { x = s - 1 - x; y = s - 1 - y; }
+          const tmp = x; x = y; y = tmp;
+        }
+        x += s * rx;
+        y += s * ry;
+        t >>>= 2;
+      }
+      return [x / (n - 1), y / (n - 1)];
+    }
+
+    // Fast 64-byte Burrows-Wheeler + Move-To-Front block processor
+    function runBWTBlock(src, invRatio, mtfBias, xorOn) {
+      const N = src.length;
+      const idx = Array.from({ length: N }, (_, i) => i);
+      idx.sort((a, b) => {
+        for (let k = 0; k < N; k++) {
+          const d = src[(a + k) & (N - 1)] - src[(b + k) & (N - 1)];
+          if (d !== 0) return d;
+        }
+        return 0;
+      });
+      const lastCol = new Uint8Array(N);
+      let primary = 0;
+      for (let i = 0; i < N; i++) {
+        if (idx[i] === 0) primary = i;
+        lastCol[i] = src[(idx[i] + N - 1) & (N - 1)];
+      }
+      // Move-To-Front coding on quantized 32-symbol alphabet for crisp harmonic structure
+      const alpha = Array.from({ length: 32 }, (_, i) => i);
+      const mtf = new Uint8Array(N);
+      for (let i = 0; i < N; i++) {
+        const sym = (lastCol[i] >> 3) & 31;
+        const pos = alpha.indexOf(sym);
+        mtf[i] = ((pos * 8 + mtfBias) & 255);
+        if (pos > 0) { alpha.splice(pos, 1); alpha.unshift(sym); }
+      }
+      // Partial inverse-BWT permutation blend
+      const out = new Uint8Array(N);
+      const mix = invRatio / 100;
+      for (let i = 0; i < N; i++) {
+        const permByte = lastCol[(i + primary) & (N - 1)];
+        const mtfByte = mtf[i];
+        if (xorOn) {
+          out[i] = (mix > 0.5 ? (permByte ^ mtfByte) : (src[i] ^ mtfByte)) & 255;
+        } else {
+          const blended = mix < 0.5
+            ? mtfByte * (1 - mix * 2) + permByte * (mix * 2)
+            : permByte * (1 - (mix - 0.5) * 2) + src[i] * ((mix - 0.5) * 2);
+          out[i] = Math.max(0, Math.min(255, Math.round(blended)));
+        }
+      }
+      return { out, lastCol, mtf, primary };
+    }
+
+    const ENGINES = [
+      // -----------------------------------------------------------------------
+      // 1. LZ77 + RLE + PNG PAETH DECOMPRESSOR
+      // -----------------------------------------------------------------------
+      {
+        id: 'lz77', name: 'LZ77 + PNG Paeth', short: 'LZ77',
+        desc: 'Self-overlapping .zip backreferences as Karplus-Strong delay lines + PNG scanline predictors',
+        modes: [
+          { id: 'paeth', label: 'PNG Paeth' },
+          { id: 'sub',   label: 'PNG Sub' },
+          { id: 'up',    label: 'PNG Up' },
+          { id: 'raw',   label: 'Raw LZ77' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Pitch / Dist', min: 45, max: 520, step: 1, def: 130, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Copy Len', min: 10, max: 100, step: 1, def: 78, fmt: v => `${Math.round(v)}%` },
+          { key: 'p3', label: 'RLE Gate', min: 0, max: 100, step: 1, def: 28, fmt: v => `${Math.round(v)}%` },
+          { key: 'p4', label: 'Filter Damp', min: 5, max: 98, step: 1, def: 42, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Literal Seed', min: 0, max: 100, step: 1, def: 55, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Mutate XOR', min: 0, max: 100, step: 1, def: 18, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'Plucked Zip Harp', mode: 'paeth', params: { p1: 146, p2: 86, p3: 24, p4: 35, p5: 62, p6: 12 } },
+          { name: 'RLE Acid Pipe', mode: 'sub', params: { p1: 98, p2: 68, p3: 64, p4: 58, p5: 75, p6: 34 } },
+          { name: 'Paeth Chaos String', mode: 'paeth', params: { p1: 220, p2: 94, p3: 15, p4: 74, p5: 48, p6: 52 } }
+        ],
+        createState() {
+          const dict = new Uint8Array(2048);
+          for (let i = 0; i < 2048; i++) dict[i] = (Math.random() * 255) | 0;
+          return { dict, wPos: 0, lastDist: 80, tokRem: 0, rleHold: 128, rleRem: 0, prevA: 128, prevC: 128, lastStep: -1, arcs: [] };
+        },
+        reset(st) {
+          for (let i = 0; i < st.dict.length; i++) st.dict[i] = ((i * 73 ^ (i >> 2)) + ((Math.random() * 90) | 0)) & 255;
+          st.wPos = 0; st.tokRem = 0; st.arcs = [];
+        },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          const stepIdx = Math.floor(beatPos * 4);
+          const dist = Math.max(12, Math.min(1024, Math.round(sr / Math.max(30, hz * (1 + crossMod * 0.25)))));
+          st.lastDist = dist;
+
+          // On beat step or when token finishes, inject fresh literal seed burst!
+          if (stepIdx !== st.lastStep) {
+            st.lastStep = stepIdx;
+            const burstLen = Math.max(4, Math.round((p.p5 / 100) * Math.min(dist, 64)));
+            const seedMul = 17 + (stepIdx & 7) * 5;
+            for (let k = 0; k < burstLen; k++) {
+              st.dict[(st.wPos - k + 2048) & 2047] = ((k * seedMul) ^ (stepIdx * 31) ^ ((Math.random() * 64) | 0)) & 255;
+            }
+            st.arcs.push({ pos: st.wPos & 255, dist: dist & 255, ttl: 1.0 });
+            if (st.arcs.length > 10) st.arcs.shift();
+          }
+
+          // Self-overlapping LZ77 backreference copy
+          const readIdx = (st.wPos - dist + 2048) & 2047;
+          const upIdx = (st.wPos - dist - 1 + 2048) & 2047;
+          const refByte = st.dict[readIdx];
+          const upByte = st.dict[upIdx];
+          const damp = 0.72 + (p.p2 / 100) * 0.275;
+          const fDamp = p.p4 / 100;
+
+          let raw = Math.round(128 + (refByte - 128) * damp);
+          if (p.p6 > 0 && (st.wPos & 31) === 0) {
+            raw ^= ((p.p6 >> 2) & 31);
+          }
+
+          // Optional PNG Scanline Predictor Filter
+          let out = raw;
+          if (mode === 'paeth') {
+            const pred = paethPredictor(st.prevA, upByte, st.prevC);
+            out = Math.round(raw * (1 - fDamp * 0.45) + pred * (fDamp * 0.45));
+          } else if (mode === 'sub') {
+            out = Math.round(raw * (1 - fDamp * 0.5) + ((raw + st.prevA) >> 1) * (fDamp * 0.5));
+          } else if (mode === 'up') {
+            out = Math.round(raw * (1 - fDamp * 0.5) + upByte * (fDamp * 0.5));
+          }
+          out &= 255;
+
+          // Optional RLE stepped hold
+          if (p.p3 > 2) {
+            if (st.rleRem <= 0) {
+              st.rleHold = out;
+              st.rleRem = Math.max(1, Math.round((p.p3 / 100) * 18));
+            } else {
+              st.rleRem--;
+              out = st.rleHold;
+            }
+          }
+
+          st.prevC = upByte;
+          st.prevA = out;
+          st.dict[st.wPos] = out;
+          st.wPos = (st.wPos + 1) & 2047;
+
+          const sL = (out - 128) / 128;
+          const sR = (st.dict[(st.wPos - (dist >> 1) + 2048) & 2047] - 128) / 128;
+          return [sL, sR];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // Sliding Dictionary Bar + Curved LZ77 Backreference Copy Arcs
+          const pad = 16, barY = h * 0.68, barH = 38, barW = w - pad * 2;
+          const N = 128;
+          const cellW = barW / N;
+          const head = st.wPos;
+          for (let i = 0; i < N; i++) {
+            const b = st.dict[(head - N + i + 2048) & 2047];
+            ctx.fillStyle = b > 170 ? tc.c3 : b > 96 ? tc.c1 : tc.c2;
+            ctx.globalAlpha = 0.25 + (b / 255) * 0.75;
+            const bh = (b / 255) * barH;
+            ctx.fillRect(pad + i * cellW, barY + (barH - bh), Math.max(1.5, cellW - 0.8), bh);
+          }
+          ctx.globalAlpha = 1;
+
+          // Active backreference arc (write head <- write head - dist)
+          const distNorm = Math.min(N - 2, Math.max(4, Math.round((st.lastDist / 600) * N)));
+          const x2 = pad + (N - 1) * cellW;
+          const x1 = pad + (N - 1 - distNorm) * cellW;
+          const arcH = Math.min(barY - 26, 36 + distNorm * 1.1);
+
+          ctx.strokeStyle = tc.primary;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(x1, barY);
+          ctx.quadraticCurveTo((x1 + x2) / 2, barY - arcH, x2, barY);
+          ctx.stroke();
+
+          ctx.fillStyle = tc.primary;
+          ctx.beginPath(); ctx.arc(x1, barY, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x2, barY, 4, 0, Math.PI * 2); ctx.fill();
+
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`LZ77 Copy: distance = ${st.lastDist} samples · pitch ≈ ${Math.round((audioCtx ? audioCtx.sampleRate : 44100) / Math.max(1, st.lastDist))} Hz`, pad, 22);
+          ctx.fillStyle = tc.muted;
+          ctx.fillText(`Sliding Window [wPos=${st.wPos}] · Self-Overlapping Resonator`, pad, h - 10);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 2. IEEE-754 RAW FLOAT BIT-PUNNING (QUAKEBEAT)
+      // -----------------------------------------------------------------------
+      {
+        id: 'floatpun', name: 'IEEE-754 FloatPun', short: 'FloatPun',
+        desc: 'Integer bit-punning directly on a 32-bit float’s [Sign | Exp8 | Mantissa23] layout',
+        modes: [
+          { id: 'quake', label: 'Quake Magic' },
+          { id: 'dual',  label: 'Exp/Man Split' },
+          { id: 'xor',   label: 'Mantissa XOR' },
+          { id: 'fold',  label: 'Bit-Shift FM' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Mantissa Pitch', min: 40, max: 600, step: 1, def: 110, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Exp Span', min: 1, max: 10, step: 1, def: 4, fmt: v => `${Math.round(v)} oct` },
+          { key: 'p3', label: 'Magic Offset', min: 0, max: 100, step: 1, def: 48, fmt: v => `${Math.round(v)}%` },
+          { key: 'p4', label: 'XOR Grit', min: 0, max: 100, step: 1, def: 32, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Sign Flip', min: 0, max: 100, step: 1, def: 50, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Fold Drive', min: 10, max: 100, step: 1, def: 55, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: '0x5F3759DF Acid', mode: 'quake', params: { p1: 110, p2: 4, p3: 52, p4: 26, p5: 55, p6: 60 } },
+          { name: 'Exponent Staircase', mode: 'dual', params: { p1: 165, p2: 7, p3: 30, p4: 18, p5: 80, p6: 45 } },
+          { name: 'Mantissa Bell Fold', mode: 'xor', params: { p1: 220, p2: 3, p3: 75, p4: 72, p5: 35, p6: 70 } }
+        ],
+        createState() {
+          const buf = new ArrayBuffer(4);
+          return { buf, u32: new Uint32Array(buf), f32: new Float32Array(buf), manAcc: 0, expAcc: 0, lastBits: 0x3F800000, lastFloat: 0 };
+        },
+        reset(st) { st.manAcc = 0; st.expAcc = 0; },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          const manStep = Math.round(((hz * (1 + crossMod * 0.35)) / sr) * 0x800000);
+          st.manAcc = (st.manAcc + manStep) & 0x7FFFFF;
+          st.expAcc = (st.expAcc + Math.max(1, Math.round(manStep >> 14))) >>> 0;
+
+          const expSpan = Math.max(1, Math.round(p.p2));
+          const baseExp = 127 - expSpan;
+          const expOffset = ((st.expAcc >> 7) + Math.floor(beatPos * 2)) % (expSpan + 1);
+          const expByte = (baseExp + expOffset) & 0xFF;
+
+          const signBit = (p.p5 > 5 && ((st.manAcc >>> 22) ^ ((st.expAcc >>> Math.max(1, 10 - Math.round(p.p5 / 12))) & 1))) ? 0x80000000 : 0;
+          let bits = (signBit | (expByte << 23) | st.manAcc) >>> 0;
+
+          const magic = (0x5f3759df + Math.round((p.p3 - 50) * 0x18000)) >>> 0;
+          const xorMask = Math.round((p.p4 / 100) * 0x7FFFFF);
+
+          if (mode === 'quake') {
+            bits = (magic - (bits >>> 1)) >>> 0;
+          } else if (mode === 'xor') {
+            bits = (bits ^ ((st.manAcc << 3) & xorMask)) >>> 0;
+          } else if (mode === 'fold') {
+            bits = (bits + ((bits >>> 4) ^ xorMask)) >>> 0;
+          } else {
+            bits = (bits ^ ((st.expAcc * 131) & xorMask)) >>> 0;
+          }
+
+          // Guardrail: clamp exponent to [116..127] so float stays audible, zero NaN/Inf!
+          const clampedExp = 116 + (((bits >>> 23) & 0xFF) % 12);
+          const safeBits = ((bits & 0x807FFFFF) | (clampedExp << 23)) >>> 0;
+          st.u32[0] = safeBits;
+          st.lastBits = safeBits;
+
+          const rawF = st.f32[0];
+          const drive = 0.6 + (p.p6 / 100) * 2.8;
+          const sL = Math.tanh(rawF * drive);
+
+          // Stereo partner with shifted mantissa XOR
+          st.u32[0] = ((safeBits ^ (0x00155555 & xorMask)) & 0x807FFFFF) | (clampedExp << 23);
+          const sR = Math.tanh(st.f32[0] * drive);
+          st.lastFloat = sL;
+          return [sL, sR];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // 32-Bit IEEE-754 Bit-Register Display: [1 Sign | 8 Exponent | 23 Mantissa]
+          const pad = 16, bits = st.lastBits;
+          const cellW = (w - pad * 2) / 32;
+          const regY = h * 0.34, regH = 54;
+
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`0x${bits.toString(16).toUpperCase().padStart(8, '0')}  →  float32 = ${st.lastFloat.toFixed(4)}`, pad, 24);
+
+          for (let b = 31; b >= 0; b--) {
+            const col = 31 - b;
+            const on = (bits >>> b) & 1;
+            const color = b === 31 ? tc.c4 : b >= 23 ? tc.c3 : tc.c1;
+            ctx.fillStyle = on ? color : tc.card;
+            ctx.fillRect(pad + col * cellW + 1, regY, Math.max(2, cellW - 2), regH);
+            ctx.strokeStyle = tc.border;
+            ctx.strokeRect(pad + col * cellW + 1, regY, Math.max(2, cellW - 2), regH);
+          }
+
+          ctx.fillStyle = tc.c4; ctx.fillText('S', pad + 2, regY - 8);
+          ctx.fillStyle = tc.c3; ctx.fillText(`EXPONENT (${(bits >>> 23) & 0xFF})`, pad + cellW * 1.2, regY - 8);
+          ctx.fillStyle = tc.c1; ctx.fillText(`MANTISSA (0x${(bits & 0x7FFFFF).toString(16).toUpperCase().padStart(6, '0')})`, pad + cellW * 9.5, regY - 8);
+
+          ctx.fillStyle = tc.muted;
+          ctx.fillText('Bit-punning raw integer ops directly into IEEE-754 floating-point bits', pad, h - 12);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 3. SUBLEQ 256-BYTE SHARED-RAM OISC VM (HEIR TO IBNIZ)
+      // -----------------------------------------------------------------------
+      {
+        id: 'subleq', name: 'SUBLEQ 256B VM', short: 'SUBLEQ',
+        desc: 'Self-modifying One-Instruction CPU sharing a single 256-cell RAM bus for code & audio',
+        modes: [
+          { id: 'bus',  label: 'Bus Write' },
+          { id: 'pc',   label: 'PC Phase' },
+          { id: 'dual', label: 'Dual L/R' },
+          { id: 'xor',  label: 'XOR Accum' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Clock Ops', min: 1, max: 32, step: 1, def: 8, fmt: v => `${Math.round(v)} ops` },
+          { key: 'p2', label: 'Self-Mod %', min: 0, max: 100, step: 1, def: 45, fmt: v => `${Math.round(v)}%` },
+          { key: 'p3', label: 'RAM Seed', min: 1, max: 16, step: 1, def: 3, fmt: v => `Prog #${Math.round(v)}` },
+          { key: 'p4', label: 'Branch Warp', min: 0, max: 100, step: 1, def: 30, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Bus Mask', min: 1, max: 8, step: 1, def: 8, fmt: v => `${Math.round(v)}-bit` },
+          { key: 'p6', label: 'Beat Reseed', min: 0, max: 100, step: 1, def: 40, fmt: v => v === 0 ? 'Free' : `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'IBNIZ Bus Pulse', mode: 'dual', params: { p1: 8, p2: 40, p3: 3, p4: 25, p5: 8, p6: 50 } },
+          { name: 'Self-Modifying Arp', mode: 'bus', params: { p1: 14, p2: 72, p3: 7, p4: 48, p5: 6, p6: 65 } },
+          { name: 'PC Glitch Counter', mode: 'xor', params: { p1: 5, p2: 88, p3: 11, p4: 70, p5: 7, p6: 35 } }
+        ],
+        createState() {
+          const st = { ram: new Int16Array(256), pc: 0, lastA: 0, lastB: 0, busVal: 0, accum: 0, stall: 0, lastBar: -1, lastSeed: -1 };
+          this._loadProg(st, 3);
+          return st;
+        },
+        _loadProg(st, seed) {
+          st.lastSeed = seed;
+          for (let i = 0; i < 256; i++) {
+            st.ram[i] = (((i * (seed * 7 + 5)) ^ (i >> 1) ^ (seed * 37)) & 255) - 128;
+          }
+          // Structured tiny SUBLEQ harmonic loop at addresses 0..23
+          const base = [16, 17, 6,  18, 17, 12,  17, 19, 0,  20, 18, 0,  19, 21, 3,  21, 16, 9];
+          for (let i = 0; i < base.length; i++) st.ram[i] = (base[i] + ((i % 3 === 2) ? (seed * 3) : 0)) & 255;
+          st.ram[16] = 7 + seed * 3;
+          st.ram[17] = 64;
+          st.ram[18] = -(5 + seed * 2);
+          st.ram[19] = 31;
+          st.pc = 0;
+        },
+        reset(st) { this._loadProg(st, st.lastSeed > 0 ? st.lastSeed : 3); },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          const seed = Math.round(p.p3);
+          if (seed !== st.lastSeed) this._loadProg(st, seed);
+
+          const barStep = Math.floor(beatPos * 2);
+          if (p.p6 > 5 && barStep !== st.lastBar) {
+            st.lastBar = barStep;
+            const kickIdx = (barStep * 13 + seed * 7) & 255;
+            st.ram[kickIdx] = ((st.ram[kickIdx] ^ (barStep * 29)) + Math.round(p.p6)) & 255;
+            if ((barStep & 3) === 0 && p.p6 > 45) st.pc = (barStep * 3) & 63;
+          }
+
+          const ops = Math.max(1, Math.round(p.p1 * (hz / 130) * (1 + crossMod * 0.4)));
+          const protectEnd = Math.round((1 - p.p2 / 100) * 64);
+          const warp = Math.round((p.p4 / 100) * 63);
+
+          let changed = false;
+          for (let k = 0; k < ops; k++) {
+            const a = st.ram[st.pc & 255] & 255;
+            const b = st.ram[(st.pc + 1) & 255] & 255;
+            const c = st.ram[(st.pc + 2) & 255] & 255;
+            const diff = ((st.ram[b] - st.ram[a]) << 24) >> 24; // wrap signed 8-bit
+            if (b >= protectEnd) {
+              if (st.ram[b] !== diff) changed = true;
+              st.ram[b] = diff;
+            }
+            st.lastA = a; st.lastB = b;
+            st.busVal = diff;
+            st.accum = ((st.accum ^ (diff & 255)) + (st.pc & 31)) & 255;
+            st.pc = (diff <= 0 ? (c ^ warp) : (st.pc + 3)) & 255;
+          }
+
+          // Watchdog prevents permanent DC lock
+          if (!changed) {
+            st.stall++;
+            if (st.stall > 64) {
+              st.ram[(st.pc + 1) & 255] = ((st.ram[(st.pc + 1) & 255] + 19 + seed) & 255) - 128;
+              st.pc = (st.pc + 7) & 255;
+              st.stall = 0;
+            }
+          } else {
+            st.stall = 0;
+          }
+
+          const mask = (256 - (1 << (8 - Math.round(p.p5)))) & 255;
+          const bL = ((mode === 'pc' ? st.pc : mode === 'xor' ? st.accum : (st.busVal + 128)) & mask);
+          const bR = ((mode === 'dual' ? st.pc : (st.ram[st.lastA] + 128)) & mask);
+          return [(bL - 128) / 128, (bR - 128) / 128];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // IBNIZ-Style 16x16 Shared RAM Bus Grid
+          const pad = 12, top = 28;
+          const size = Math.min(w - pad * 2, h - top - pad);
+          const ox = (w - size) / 2, oy = top;
+          const cell = size / 16;
+
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`SUBLEQ PC=0x${st.pc.toString(16).toUpperCase().padStart(2,'0')} · A=${st.lastA} · B=${st.lastB} · BUS=${st.busVal}`, 12, 18);
+
+          for (let i = 0; i < 256; i++) {
+            const x = ox + (i & 15) * cell;
+            const y = oy + (i >> 4) * cell;
+            const v = (st.ram[i] + 128) & 255;
+            if (i === st.pc) ctx.fillStyle = tc.primary;
+            else if (i === st.lastB) ctx.fillStyle = tc.c3;
+            else if (i === st.lastA) ctx.fillStyle = tc.c2;
+            else {
+              ctx.fillStyle = tc.c1;
+              ctx.globalAlpha = 0.12 + (v / 255) * 0.72;
+            }
+            ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+            ctx.globalAlpha = 1;
+          }
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 4. HILBERT / MORTON SPACE-FILLING STEREO OSCILLATOR
+      // -----------------------------------------------------------------------
+      {
+        id: 'hilbert', name: 'Hilbert Stereo Curve', short: 'Hilbert',
+        desc: 'Stepping 2D fractal space-filling curves at audio rate routed straight to Stereo (L, R)',
+        modes: [
+          { id: 'hilbert', label: 'Hilbert 2D' },
+          { id: 'morton',  label: 'Z-Order' },
+          { id: 'gray',    label: 'Gray-Hilbert' },
+          { id: 'dual',    label: 'Dual Order' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Curve Pitch', min: 35, max: 480, step: 1, def: 110, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Fractal Order', min: 2, max: 7, step: 1, def: 4, fmt: v => `Order ${Math.round(v)}` },
+          { key: 'p3', label: 'Bit Stride', min: 1, max: 16, step: 1, def: 1, fmt: v => `×${Math.round(v)}` },
+          { key: 'p4', label: 'XOR Warp', min: 0, max: 100, step: 1, def: 15, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Stereo Twist', min: 0, max: 100, step: 1, def: 20, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Smooth', min: 0, max: 92, step: 1, def: 25, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'Pure Hilbert Quad', mode: 'hilbert', params: { p1: 110, p2: 4, p3: 1, p4: 0, p5: 0, p6: 35 } },
+          { name: 'Z-Order Stereo Arp', mode: 'morton', params: { p1: 146, p2: 5, p3: 3, p4: 28, p5: 45, p6: 20 } },
+          { name: 'Gray-Folded Space', mode: 'gray', params: { p1: 82, p2: 6, p3: 5, p4: 48, p5: 72, p6: 15 } }
+        ],
+        createState() { return { phase: 0, lpfL: 0, lpfR: 0, trail: [] }; },
+        reset(st) { st.phase = 0; st.trail = []; },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          const order = Math.max(2, Math.min(7, Math.round(p.p2)));
+          const pts = 1 << (order * 2);
+          const stride = Math.max(1, Math.round(p.p3));
+          const cyclePts = Math.max(16, Math.min(pts, 256));
+          st.phase = (st.phase + (hz * (1 + crossMod * 0.25) * cyclePts) / sr) % pts;
+
+          let d = (Math.floor(st.phase) * stride) & (pts - 1);
+          const xorM = Math.round((p.p4 / 100) * (pts - 1));
+          if (xorM > 0) d = (d ^ ((Math.floor(beatPos * 4) * 19) & xorM)) & (pts - 1);
+          if (mode === 'gray') d = d ^ (d >>> 1);
+
+          let nx, ny;
+          if (mode === 'morton') {
+            // Bit-deinterleave Z-order Morton curve
+            let x = 0, y = 0;
+            for (let b = 0; b < order; b++) {
+              x |= ((d >>> (2 * b)) & 1) << b;
+              y |= ((d >>> (2 * b + 1)) & 1) << b;
+            }
+            const maxV = (1 << order) - 1;
+            nx = x / maxV; ny = y / maxV;
+          } else {
+            [nx, ny] = hilbertD2XY(order, d);
+            if (mode === 'dual') {
+              const [nx2, ny2] = hilbertD2XY(Math.max(2, order - 1), d >>> 2);
+              nx = (nx + nx2) * 0.5; ny = (ny + ny2) * 0.5;
+            }
+          }
+
+          const twist = (p.p5 / 100) * Math.PI;
+          const cx = nx * 2 - 1, cy = ny * 2 - 1;
+          const rL = cx * Math.cos(twist) - cy * Math.sin(twist);
+          const rR = cx * Math.sin(twist) + cy * Math.cos(twist);
+
+          const sm = p.p6 / 100;
+          st.lpfL = st.lpfL * sm + rL * (1 - sm);
+          st.lpfR = st.lpfR * sm + rR * (1 - sm);
+
+          if ((Math.floor(st.phase) & 1) === 0) {
+            st.trail.push([nx, ny]);
+            if (st.trail.length > 220) st.trail.shift();
+          }
+          return [st.lpfL, st.lpfR];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          const pad = 18, size = Math.min(w - pad * 2, h - 34);
+          const ox = (w - size) / 2, oy = 24;
+          ctx.strokeStyle = tc.border;
+          ctx.strokeRect(ox, oy, size, size);
+
+          if (st.trail.length > 1) {
+            for (let i = 1; i < st.trail.length; i++) {
+              const alpha = i / st.trail.length;
+              ctx.strokeStyle = i % 2 === 0 ? tc.c1 : tc.c2;
+              ctx.globalAlpha = 0.15 + alpha * 0.85;
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(ox + st.trail[i - 1][0] * size, oy + st.trail[i - 1][1] * size);
+              ctx.lineTo(ox + st.trail[i][0] * size, oy + st.trail[i][1] * size);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+            const head = st.trail[st.trail.length - 1];
+            ctx.fillStyle = tc.primary;
+            ctx.beginPath(); ctx.arc(ox + head[0] * size, oy + head[1] * size, 4.5, 0, Math.PI * 2); ctx.fill();
+          }
+
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`X → Left · Y → Right · Order ${Math.round(p.p2)} (${1 << (Math.round(p.p2) * 2)} pts)`, 12, 16);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 5. THUE-MORSE & MORPHIC STRING-REWRITING SYNTH
+      // -----------------------------------------------------------------------
+      {
+        id: 'thuemorse', name: 'Thue-Morse Rewriter', short: 'Thue-Morse',
+        desc: 'Non-repeating substitution sequences (0→01, 1→10) driving sample-level phase inversions',
+        modes: [
+          { id: 'tm',    label: 'Thue-Morse' },
+          { id: 'rudin', label: 'Rudin-Shapiro' },
+          { id: 'fib',   label: 'Fibonacci' },
+          { id: 'drag',  label: 'Dragon Fold' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Carrier Pitch', min: 45, max: 600, step: 1, def: 130, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Seq Ratio', min: 1, max: 32, step: 1, def: 4, fmt: v => `×${Math.round(v)}` },
+          { key: 'p3', label: 'Invert Depth', min: 0, max: 100, step: 1, def: 78, fmt: v => `${Math.round(v)}%` },
+          { key: 'p4', label: 'Sub-Oct Mix', min: 0, max: 100, step: 1, def: 35, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Bit Slice', min: 1, max: 8, step: 1, def: 7, fmt: v => `${Math.round(v)}-bit` },
+          { key: 'p6', label: 'Phrase Shift', min: 0, max: 100, step: 1, def: 25, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'Singular Shimmer', mode: 'tm', params: { p1: 146, p2: 4, p3: 82, p4: 40, p5: 8, p6: 20 } },
+          { name: 'Rudin Metallic Bell', mode: 'rudin', params: { p1: 220, p2: 7, p3: 90, p4: 20, p5: 6, p6: 45 } },
+          { name: 'Dragon Sub-Pulse', mode: 'drag', params: { p1: 82, p2: 3, p3: 70, p4: 65, p5: 5, p6: 50 } }
+        ],
+        createState() { return { ph: 0, seqN: 0, hist: new Uint8Array(128), hIdx: 0 }; },
+        reset(st) { st.ph = 0; st.seqN = 0; },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          st.ph = (st.ph + (hz * (1 + crossMod * 0.2)) / sr) % 1;
+          const seqRate = Math.max(1, Math.round(p.p2));
+          const phraseOff = Math.floor(beatPos * 4 * (p.p6 / 25));
+          const n = (Math.floor(st.ph * seqRate) + phraseOff + Math.floor(beatPos * seqRate * 4)) >>> 0;
+          st.seqN = n;
+
+          let bit = 0;
+          if (mode === 'tm') bit = popcount32(n) & 1;
+          else if (mode === 'rudin') bit = popcount32(n & (n >>> 1)) & 1;
+          else if (mode === 'fib') {
+            const phi = 1.61803398875;
+            bit = (Math.floor((n + 2) * phi) - Math.floor((n + 1) * phi) === 2) ? 1 : 0;
+          } else {
+            // Regular paperfolding dragon curve sequence
+            const m = n + 1;
+            const odd = m / (m & -m);
+            bit = (((odd - 1) >>> 1) & 1);
+          }
+
+          if ((n & 1) === 0) {
+            st.hist[st.hIdx] = bit;
+            st.hIdx = (st.hIdx + 1) & 127;
+          }
+
+          const saw = st.ph * 2 - 1;
+          const sub = ((st.ph * 0.5) % 1) < 0.5 ? 0.6 : -0.6;
+          const invDepth = p.p3 / 100;
+          const flipped = bit ? -saw : saw;
+          let sigL = saw * (1 - invDepth) + flipped * invDepth + sub * (p.p4 / 150);
+
+          const bitR = popcount32(n + 1) & 1;
+          let sigR = saw * (1 - invDepth) + (bitR ? -saw : saw) * invDepth + sub * (p.p4 / 150);
+
+          const levels = 1 << Math.round(p.p5);
+          sigL = Math.round(Math.max(-1, Math.min(1, sigL)) * levels) / levels;
+          sigR = Math.round(Math.max(-1, Math.min(1, sigR)) * levels) / levels;
+          return [sigL, sigR];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // 4-Scale Self-Similar Morphic Ribbon
+          const pad = 16, top = 30, rows = 4;
+          const rowH = (h - top - 28) / rows;
+          const plotW = w - pad * 2;
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`Morphic Step n = ${st.seqN} · Self-Similar Non-Repeating Spectrum`, pad, 18);
+
+          for (let r = 0; r < rows; r++) {
+            const cols = 16 << r;
+            const cw = plotW / cols;
+            const y = top + r * rowH;
+            for (let c = 0; c < cols; c++) {
+              const idx = (st.seqN + c) >>> 0;
+              const bit = popcount32(idx) & 1;
+              ctx.fillStyle = bit ? (r % 2 === 0 ? tc.c1 : tc.c2) : tc.card;
+              ctx.fillRect(pad + c * cw, y + 3, Math.max(1.2, cw - 0.8), rowH - 8);
+            }
+          }
+          ctx.fillStyle = tc.muted;
+          ctx.fillText('0 → 01, 1 → 10 across 4 fractal zoom octaves (16 → 128 cells)', pad, h - 10);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 6. 1D CELLULAR AUTOMATA RAW PCM (WOLFRAM RULES 0–255)
+      // -----------------------------------------------------------------------
+      {
+        id: 'ca1d', name: '1D Cellular Automata', short: '1D CA',
+        desc: 'Reading Wolfram Rule 0–255 cellular automata rows directly as raw 8/16-bit PCM',
+        modes: [
+          { id: 'ring8',  label: '8-Bit Ring' },
+          { id: 'ring16', label: '16-Bit Stereo' },
+          { id: 'dual',   label: 'Rule XOR' },
+          { id: 'seed',   label: 'Beat Inject' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Rule (0–255)', min: 0, max: 255, step: 1, def: 110, fmt: v => `Rule ${Math.round(v)}` },
+          { key: 'p2', label: 'CA Clock', min: 120, max: 8000, step: 20, def: 1800, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p3', label: 'Rule 2 (XOR)', min: 0, max: 255, step: 1, def: 90, fmt: v => `R${Math.round(v)}` },
+          { key: 'p4', label: 'Bit Inject', min: 0, max: 100, step: 1, def: 22, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Bit Shift', min: 0, max: 7, step: 1, def: 0, fmt: v => `ROL ${Math.round(v)}` },
+          { key: 'p6', label: 'Smooth', min: 0, max: 88, step: 1, def: 18, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'Rule 110 Gliders', mode: 'ring16', params: { p1: 110, p2: 1900, p3: 90, p4: 18, p5: 0, p6: 20 } },
+          { name: 'Rule 90 Sierpinski', mode: 'ring8', params: { p1: 90, p2: 2600, p3: 150, p4: 10, p5: 1, p6: 12 } },
+          { name: 'Rule 30 + 73 Grit', mode: 'dual', params: { p1: 30, p2: 3400, p3: 73, p4: 35, p5: 2, p6: 15 } }
+        ],
+        createState() { return { reg: 0x0181, reg2: 0x1040, acc: 0, outL: 0, outR: 0, rows: new Uint16Array(64), rIdx: 0, lastStep: -1 }; },
+        reset(st) { st.reg = 0x0181; st.reg2 = 0x1040; },
+        _stepRule16(reg, rule, width) {
+          let next = 0;
+          for (let i = 0; i < width; i++) {
+            const l = (reg >>> ((i + 1) % width)) & 1;
+            const c = (reg >>> i) & 1;
+            const r = (reg >>> ((i - 1 + width) % width)) & 1;
+            if ((rule >>> ((l << 2) | (c << 1) | r)) & 1) next |= (1 << i);
+          }
+          return next;
+        },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          const width = mode === 'ring8' ? 8 : 16;
+          const rate = Math.max(60, p.p2 * (hz / 130) * (1 + crossMod * 0.35));
+          st.acc += rate / sr;
+          if (st.acc >= 1) {
+            st.acc -= Math.floor(st.acc);
+            const rule1 = Math.round(p.p1) & 255;
+            st.reg = this._stepRule16(st.reg, rule1, width);
+            if (mode === 'dual') st.reg2 = this._stepRule16(st.reg2, Math.round(p.p3) & 255, width);
+
+            // Auto-reseed if automaton dies to uniform 0 or all 1s
+            const mask = (1 << width) - 1;
+            if (st.reg === 0 || st.reg === mask) st.reg = (1 << ((Math.floor(beatPos * 4) + 3) % width)) | 1;
+
+            const stepIdx = Math.floor(beatPos * 4);
+            if ((mode === 'seed' || p.p4 > 25) && stepIdx !== st.lastStep) {
+              st.lastStep = stepIdx;
+              if (Math.random() * 100 < p.p4) st.reg ^= (1 << (stepIdx % width));
+            }
+            st.rows[st.rIdx] = st.reg;
+            st.rIdx = (st.rIdx + 1) & 63;
+          }
+
+          const rot = Math.round(p.p5);
+          const v1 = ((st.reg >>> rot) | (st.reg << (8 - rot))) & 255;
+          const v2 = mode === 'dual' ? ((v1 ^ (st.reg2 & 255)) & 255) : ((st.reg >>> 8) & 255);
+          const sm = p.p6 / 100;
+          st.outL = st.outL * sm + ((v1 - 128) / 128) * (1 - sm);
+          st.outR = st.outR * sm + (((mode === 'ring8' ? v1 : v2) - 128) / 128) * (1 - sm);
+          return [st.outL, st.outR];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // Live Wolfram Space-Time Tapestry
+          const pad = 12, top = 26, rows = 40, cols = 16;
+          const cw = (w - pad * 2) / cols, ch = (h - top - pad) / rows;
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`Wolfram Rule ${Math.round(p.p1)} · State = 0x${st.reg.toString(16).toUpperCase().padStart(4, '0')}`, pad, 18);
+
+          for (let r = 0; r < rows; r++) {
+            const val = st.rows[(st.rIdx - rows + r + 64) & 63];
+            for (let c = 0; c < cols; c++) {
+              if ((val >>> (15 - c)) & 1) {
+                ctx.fillStyle = c < 8 ? tc.c1 : tc.c2;
+                ctx.globalAlpha = 0.25 + (r / rows) * 0.75;
+                ctx.fillRect(pad + c * cw + 1, top + r * ch, Math.max(2, cw - 2), Math.max(1.5, ch - 0.5));
+              }
+            }
+          }
+          ctx.globalAlpha = 1;
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 7. CACHEBEAT (L1/L2 SET-ASSOCIATIVE CPU CACHE-THRASHING SYNTH)
+      // -----------------------------------------------------------------------
+      {
+        id: 'cachebeat', name: 'CacheBeat L1/L2', short: 'CacheBeat',
+        desc: 'Set-associative CPU cache conflict misses & LRU eviction avalanches at audio rate',
+        modes: [
+          { id: 'lru',  label: 'LRU Policy' },
+          { id: 'fifo', label: 'FIFO' },
+          { id: 'rand', label: 'Random' },
+          { id: 'dm',   label: 'Direct-Map' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Mem Stride', min: 1, max: 128, step: 1, def: 17, fmt: v => `+${Math.round(v)} B` },
+          { key: 'p2', label: 'Associativity', min: 1, max: 8, step: 1, def: 4, fmt: v => `${Math.round(v)}-way` },
+          { key: 'p3', label: 'Working Set', min: 8, max: 256, step: 4, def: 64, fmt: v => `${Math.round(v)} lines` },
+          { key: 'p4', label: 'Miss Penalty', min: 10, max: 100, step: 1, def: 65, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Stride LFO', min: 0, max: 100, step: 1, def: 30, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Tag Bit Mix', min: 0, max: 100, step: 1, def: 50, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'Power-of-2 Thrash', mode: 'lru', params: { p1: 16, p2: 4, p3: 96, p4: 75, p5: 25, p6: 55 } },
+          { name: 'Coprime Comb Glide', mode: 'fifo', params: { p1: 23, p2: 2, p3: 48, p4: 55, p5: 45, p6: 65 } },
+          { name: 'Direct-Map Glitch', mode: 'dm', params: { p1: 31, p2: 1, p3: 80, p4: 85, p5: 60, p6: 40 } }
+        ],
+        createState() {
+          // 16 sets x 8 ways max
+          return {
+            tags: new Int32Array(128).fill(-1),
+            ages: new Uint32Array(128),
+            heat: new Float32Array(128), // >0 hit glow, <0 miss flash
+            addr: 0, tick: 0, hits: 0, misses: 0, hitRate: 0.5, stall: 0, lastOut: 0
+          };
+        },
+        reset(st) { st.tags.fill(-1); st.ages.fill(0); st.heat.fill(0); st.addr = 0; st.hits = 0; st.misses = 0; },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          if (st.stall > 0) {
+            st.stall--;
+            return [st.lastOut * 0.92, -st.lastOut * 0.85];
+          }
+          st.tick++;
+          const ways = mode === 'dm' ? 1 : Math.max(1, Math.min(8, Math.round(p.p2)));
+          const sets = 16;
+          const workMask = Math.max(8, Math.round(p.p3));
+          const modStride = Math.round(p.p1 + Math.sin(beatPos * Math.PI) * (p.p5 / 100) * 16 + crossMod * 12);
+          st.addr = (st.addr + Math.max(1, modStride)) % workMask;
+
+          const setIdx = st.addr & (sets - 1);
+          const tag = st.addr >>> 4;
+          const base = setIdx * 8;
+
+          let hitWay = -1;
+          for (let w = 0; w < ways; w++) {
+            if (st.tags[base + w] === tag) { hitWay = w; break; }
+          }
+
+          let sig = 0;
+          if (hitWay !== -1) {
+            st.hits++;
+            if (mode === 'lru') st.ages[base + hitWay] = st.tick;
+            st.heat[base + hitWay] = 1.0;
+            sig = ((st.addr * 19 & 255) - 128) / 160;
+          } else {
+            st.misses++;
+            let victim = 0;
+            if (mode === 'rand') victim = (Math.random() * ways) | 0;
+            else {
+              let oldest = 0xFFFFFFFF;
+              for (let w = 0; w < ways; w++) {
+                if (st.ages[base + w] < oldest) { oldest = st.ages[base + w]; victim = w; }
+              }
+            }
+            const evicted = st.tags[base + victim] & 15;
+            st.tags[base + victim] = tag;
+            st.ages[base + victim] = st.tick;
+            st.heat[base + victim] = -1.0;
+            st.stall = Math.round((p.p4 / 100) * Math.max(1, Math.round(sr / Math.max(200, hz * 16))));
+            sig = ((evicted * 17 - 128) / 128) * (0.4 + p.p6 / 160) + (p.p4 / 140) * ((st.tick & 1) ? 0.5 : -0.5);
+          }
+
+          if ((st.tick & 255) === 0) {
+            st.hitRate = st.hits / Math.max(1, st.hits + st.misses);
+            st.hits = Math.floor(st.hits * 0.5);
+            st.misses = Math.floor(st.misses * 0.5);
+          }
+          st.lastOut = Math.max(-1, Math.min(1, sig));
+          return [st.lastOut, Math.tanh(st.lastOut * 0.8 + ((setIdx - 8) / 16) * (p.p6 / 100))];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // 16 Sets x 8 Ways Live CPU Cache Hit/Miss Heatmap
+          const pad = 14, top = 28, sets = 16, ways = Math.max(1, Math.min(8, Math.round(p.p2)));
+          const cw = (w - pad * 2) / sets, ch = (h - top - 24) / 8;
+
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`L1 Cache (${sets} sets × ${ways}-way) · Hit Rate: ${Math.round(st.hitRate * 100)}% · Addr: 0x${st.addr.toString(16).toUpperCase()}`, pad, 18);
+
+          for (let s = 0; s < sets; s++) {
+            for (let wy = 0; wy < 8; wy++) {
+              const idx = s * 8 + wy;
+              const x = pad + s * cw + 1, y = top + wy * ch + 1;
+              if (wy >= ways) {
+                ctx.fillStyle = tc.card; ctx.globalAlpha = 0.25;
+                ctx.fillRect(x, y, cw - 2, ch - 2); ctx.globalAlpha = 1;
+                continue;
+              }
+              const hVal = st.heat[idx];
+              st.heat[idx] *= 0.88;
+              ctx.fillStyle = hVal > 0.05 ? tc.c2 : hVal < -0.05 ? tc.c4 : tc.card;
+              ctx.globalAlpha = Math.max(0.2, Math.abs(hVal));
+              ctx.fillRect(x, y, cw - 2, ch - 2);
+              ctx.globalAlpha = 1;
+              ctx.strokeStyle = tc.border;
+              ctx.strokeRect(x, y, cw - 2, ch - 2);
+            }
+          }
+          ctx.fillStyle = tc.muted;
+          ctx.fillText('Green = Cache Hit · Red = Conflict Miss / Eviction Stall', pad, h - 8);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 8. TCP CONGESTION-CONTROL POLY-SYNTH (AIMD / CUBIC / BBR)
+      // -----------------------------------------------------------------------
+      {
+        id: 'tcp', name: 'TCP Congestion Synth', short: 'TCP AIMD',
+        desc: '4 competing TCP congestion windows sharing one bottleneck router queue (global sync chords)',
+        modes: [
+          { id: 'reno',  label: 'TCP Reno' },
+          { id: 'cubic', label: 'TCP CUBIC' },
+          { id: 'red',   label: 'RED Drop' },
+          { id: 'chaos', label: 'Jitter Net' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Base RTT (Hz)', min: 45, max: 440, step: 1, def: 110, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Flow Chord', min: 0, max: 100, step: 1, def: 38, fmt: v => `${Math.round(v)}%` },
+          { key: 'p3', label: 'Queue Cap', min: 15, max: 100, step: 1, def: 52, fmt: v => `${Math.round(v)} pkt` },
+          { key: 'p4', label: 'Drop Beta', min: 20, max: 85, step: 1, def: 50, fmt: v => `×${(v/100).toFixed(2)}` },
+          { key: 'p5', label: 'Packet Jitter', min: 0, max: 100, step: 1, def: 15, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Active Flows', min: 1, max: 4, step: 1, def: 4, fmt: v => `${Math.round(v)} flows` }
+        ],
+        presets: [
+          { name: 'Global Sync Saw Chord', mode: 'reno', params: { p1: 110, p2: 42, p3: 55, p4: 50, p5: 8, p6: 4 } },
+          { name: 'CUBIC Detuned Pad', mode: 'cubic', params: { p1: 146, p2: 66, p3: 74, p4: 68, p5: 18, p6: 4 } },
+          { name: 'RED Packet Storm', mode: 'red', params: { p1: 82, p2: 28, p3: 32, p4: 38, p5: 55, p6: 3 } }
+        ],
+        createState() {
+          return {
+            cwnd: new Float32Array([0.2, 0.4, 0.6, 0.8]),
+            wmax: new Float32Array([1, 1, 1, 1]),
+            tDrop: new Float32Array([0, 0, 0, 0]),
+            hist: [new Float32Array(128), new Float32Array(128), new Float32Array(128), new Float32Array(128)],
+            hIdx: 0, queue: 0, drops: 0, tick: 0
+          };
+        },
+        reset(st) { st.cwnd.set([0.1, 0.35, 0.6, 0.85]); st.queue = 0; st.drops = 0; },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          st.tick++;
+          const nFlows = Math.max(1, Math.min(4, Math.round(p.p6)));
+          const cap = Math.max(0.4, (p.p3 / 100) * nFlows * 0.95);
+          const beta = p.p4 / 100;
+          const ratios = [1, 1 + (p.p2 / 100) * 0.5, 1 + (p.p2 / 100) * 1.0, 1 + (p.p2 / 100) * 1.5];
+          const jitter = (p.p5 / 100) * 0.04;
+
+          let qSum = 0;
+          for (let f = 0; f < nFlows; f++) {
+            const rate = (hz * ratios[f] * (1 + crossMod * 0.25)) / sr;
+            if (mode === 'cubic') {
+              st.tDrop[f] += rate * 2.2;
+              const k = Math.cbrt(st.wmax[f] * (1 - beta));
+              const dt = st.tDrop[f] - k;
+              st.cwnd[f] = Math.max(0.05, st.wmax[f] + 0.38 * dt * dt * dt);
+            } else {
+              st.cwnd[f] += rate * (1 + (Math.random() - 0.5) * jitter * 8);
+            }
+            qSum += st.cwnd[f];
+          }
+          st.queue = Math.min(1.5, qSum / cap);
+
+          // Bottleneck Drop Policy (Tail-Drop or RED)
+          const overloaded = qSum >= cap || (mode === 'red' && qSum > cap * 0.72 && Math.random() < (qSum / cap) * 0.15);
+          if (overloaded) {
+            st.drops++;
+            for (let f = 0; f < nFlows; f++) {
+              if (mode === 'chaos' && Math.random() < 0.45) continue;
+              st.wmax[f] = Math.min(1.2, st.cwnd[f]);
+              st.cwnd[f] = Math.max(0.04, st.cwnd[f] * beta);
+              st.tDrop[f] = 0;
+            }
+          }
+
+          if ((st.tick & 7) === 0) {
+            for (let f = 0; f < 4; f++) st.hist[f][st.hIdx] = Math.min(1.2, st.cwnd[f]);
+            st.hIdx = (st.hIdx + 1) & 127;
+          }
+
+          let outL = 0, outR = 0;
+          for (let f = 0; f < nFlows; f++) {
+            const s = (st.cwnd[f] * 1.6 - 0.8);
+            if (f % 2 === 0) outL += s; else outR += s;
+          }
+          if (nFlows === 1) outR = outL;
+          const norm = 1 / Math.max(1, Math.ceil(nFlows / 2));
+          return [Math.tanh(outL * norm), Math.tanh(outR * norm)];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // 4 Competing cwnd Sawtooth Oscillographs + Bottleneck Queue Bar
+          const pad = 14, top = 28, plotW = w - pad * 2 - 22, plotH = h - top - 16;
+          const cols = [tc.c1, tc.c2, tc.c3, tc.c5];
+          const nFlows = Math.round(p.p6);
+
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`TCP ${nFlows}-Flow Bottleneck · Drops: ${st.drops} · Queue: ${Math.round(Math.min(100, st.queue * 100))}%`, pad, 18);
+
+          for (let f = 0; f < nFlows; f++) {
+            ctx.strokeStyle = cols[f];
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            for (let i = 0; i < 128; i++) {
+              const v = st.hist[f][(st.hIdx + i) & 127];
+              const x = pad + (i / 127) * plotW;
+              const y = top + plotH - Math.min(1, v / 1.1) * plotH;
+              if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+
+          // Vertical router queue gauge on right
+          const qx = w - pad - 12, qh = Math.min(1, st.queue) * plotH;
+          ctx.fillStyle = tc.card; ctx.fillRect(qx, top, 12, plotH);
+          ctx.fillStyle = st.queue > 0.85 ? tc.c4 : tc.primary;
+          ctx.fillRect(qx, top + (plotH - qh), 12, qh);
+          ctx.strokeStyle = tc.border; ctx.strokeRect(qx, top, 12, plotH);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 9. GARBAGE-COLLECTOR HEAP BEAT (MARK-SWEEP / COPYING GC)
+      // -----------------------------------------------------------------------
+      {
+        id: 'gcbeat', name: 'GC Heap Beat', short: 'GC-Beat',
+        desc: 'Allocating cyclic objects in a 256-slot heap & tapping stop-the-world GC compaction pauses',
+        modes: [
+          { id: 'ms',   label: 'Mark-Sweep' },
+          { id: 'copy', label: 'Copying GC' },
+          { id: 'gen',  label: 'Generational' },
+          { id: 'ref',  label: 'Ref-Count' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Alloc Pitch', min: 40, max: 440, step: 1, def: 125, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Obj Lifetime', min: 10, max: 95, step: 1, def: 52, fmt: v => `${Math.round(v)}%` },
+          { key: 'p3', label: 'GC Thresh', min: 25, max: 96, step: 1, def: 78, fmt: v => `${Math.round(v)}%` },
+          { key: 'p4', label: 'Obj Size', min: 1, max: 16, step: 1, def: 4, fmt: v => `${Math.round(v)} slots` },
+          { key: 'p5', label: 'Sweep Tone', min: 0, max: 100, step: 1, def: 60, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Heap Churn', min: 0, max: 100, step: 1, def: 30, fmt: v => `${Math.round(v)}%` }
+        ],
+        presets: [
+          { name: 'Stop-The-World Pulse', mode: 'ms', params: { p1: 120, p2: 50, p3: 75, p4: 5, p5: 70, p6: 25 } },
+          { name: 'Compact Defrag Groove', mode: 'copy', params: { p1: 160, p2: 68, p3: 82, p4: 3, p5: 82, p6: 40 } },
+          { name: 'Generational Glitch', mode: 'gen', params: { p1: 92, p2: 38, p3: 62, p4: 8, p5: 55, p6: 65 } }
+        ],
+        createState() {
+          return { heap: new Uint8Array(256), ptr: 0, sweepPos: -1, liveCount: 0, gcRuns: 0, acc: 0 };
+        },
+        reset(st) { st.heap.fill(0); st.ptr = 0; st.sweepPos = -1; st.liveCount = 0; st.gcRuns = 0; },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          st.acc += (hz * 8 * (1 + crossMod * 0.3)) / sr;
+          let sigL = 0, sigR = 0;
+
+          if (st.sweepPos >= 0) {
+            // Stop-the-world GC sweep / compaction pass!
+            const stepAmt = Math.max(1, Math.round(1 + (p.p5 / 100) * 6));
+            for (let k = 0; k < stepAmt && st.sweepPos < 256; k++) {
+              const v = st.heap[st.sweepPos];
+              if (v > 0) {
+                const survive = Math.random() * 100 < (mode === 'gen' && st.sweepPos < 64 ? p.p2 * 1.3 : p.p2);
+                if (!survive) { st.heap[st.sweepPos] = 0; st.liveCount = Math.max(0, st.liveCount - 1); }
+              }
+              st.sweepPos++;
+            }
+            if (st.sweepPos >= 256) {
+              if (mode === 'copy') {
+                // Compact live slots to bottom of heap
+                let w = 0;
+                for (let r = 0; r < 256; r++) if (st.heap[r] > 0) st.heap[w++] = st.heap[r];
+                for (; w < 256; w++) st.heap[w] = 0;
+                st.ptr = st.liveCount & 255;
+              }
+              st.sweepPos = -1;
+            }
+            sigL = (((st.sweepPos * 9) & 255) - 128) / 128;
+            sigR = ((st.liveCount - 128) / 128);
+          } else if (st.acc >= 1) {
+            st.acc -= Math.floor(st.acc);
+            const sz = Math.max(1, Math.round(p.p4));
+            const val = 64 + ((st.ptr * 13 + Math.floor(beatPos * 19)) & 191);
+            for (let k = 0; k < sz; k++) {
+              const slot = (st.ptr + k) & 255;
+              if (st.heap[slot] === 0) st.liveCount++;
+              st.heap[slot] = val;
+            }
+            st.ptr = (st.ptr + sz + (p.p6 > 20 ? ((st.ptr * 7) & Math.round(p.p6 / 16)) : 0)) & 255;
+
+            if (mode === 'ref' && (st.ptr & 7) === 0) {
+              const drop = (st.ptr - 37 + 256) & 255;
+              if (st.heap[drop] > 0) { st.heap[drop] = 0; st.liveCount = Math.max(0, st.liveCount - 1); }
+            }
+            if ((st.liveCount / 256) * 100 >= p.p3) {
+              st.sweepPos = 0;
+              st.gcRuns++;
+            }
+            sigL = (st.ptr - 128) / 128;
+            sigR = ((st.heap[st.ptr] - 128) / 128);
+          } else {
+            sigL = (st.ptr - 128) / 128;
+            sigR = ((st.heap[st.ptr] - 128) / 128);
+          }
+          return [sigL * 0.85, sigR * 0.85];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // 256-Slot Heap Arena (16x16 or 32x8) showing live allocations & live GC sweep cursor
+          const pad = 14, top = 28, cols = 32, rows = 8;
+          const cw = (w - pad * 2) / cols, ch = (h - top - 24) / rows;
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`Heap ${Math.round((st.liveCount / 256) * 100)}% Full · GC Cycles: ${st.gcRuns} · ${st.sweepPos >= 0 ? 'COLLECTING!' : 'Allocating'}`, pad, 18);
+
+          for (let i = 0; i < 256; i++) {
+            const x = pad + (i % cols) * cw + 1, y = top + Math.floor(i / cols) * ch + 1;
+            const v = st.heap[i];
+            if (i === st.sweepPos) ctx.fillStyle = tc.c4;
+            else if (i === st.ptr) ctx.fillStyle = tc.primary;
+            else if (v > 0) { ctx.fillStyle = tc.c2; ctx.globalAlpha = 0.35 + (v / 255) * 0.65; }
+            else { ctx.fillStyle = tc.card; ctx.globalAlpha = 0.5; }
+            ctx.fillRect(x, y, cw - 2, ch - 2);
+            ctx.globalAlpha = 1;
+          }
+          ctx.fillStyle = tc.muted;
+          ctx.fillText('Blue = Alloc Ptr · Green = Live Object · Red = Stop-the-World GC Sweep', pad, h - 8);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 10. BURROWS-WHEELER + MOVE-TO-FRONT (BZIP2-BEAT)
+      // -----------------------------------------------------------------------
+      {
+        id: 'bwt', name: 'BWT + MTF (bzip2)', short: 'BWT/MTF',
+        desc: 'Block-sorting Burrows-Wheeler Transform & Move-To-Front coding on a live 64-byte wavetable',
+        modes: [
+          { id: 'ibwt', label: 'Partial iBWT' },
+          { id: 'mtf',  label: 'MTF Direct' },
+          { id: 'xor',  label: 'BWT XOR' },
+          { id: 'fb',   label: 'Feedback BWT' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Scan Pitch', min: 45, max: 520, step: 1, def: 130, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'iBWT Unwind', min: 0, max: 100, step: 1, def: 45, fmt: v => `${Math.round(v)}%` },
+          { key: 'p3', label: 'Source Grit', min: 0, max: 100, step: 1, def: 35, fmt: v => `${Math.round(v)}%` },
+          { key: 'p4', label: 'MTF Bias', min: 0, max: 100, step: 1, def: 20, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Block Mutate', min: 0, max: 100, step: 1, def: 30, fmt: v => `${Math.round(v)}%` },
+          { key: 'p6', label: 'Stereo Skew', min: 0, max: 32, step: 1, def: 8, fmt: v => `+${Math.round(v)}` }
+        ],
+        presets: [
+          { name: 'Half-Unwound Granular', mode: 'ibwt', params: { p1: 130, p2: 48, p3: 32, p4: 18, p5: 25, p6: 9 } },
+          { name: 'MTF Spike Organ', mode: 'mtf', params: { p1: 185, p2: 12, p3: 55, p4: 45, p5: 38, p6: 14 } },
+          { name: 'Feedback BWT Choir', mode: 'fb', params: { p1: 98, p2: 65, p3: 24, p4: 15, p5: 50, p6: 16 } }
+        ],
+        createState() {
+          const src = new Uint8Array(64);
+          for (let i = 0; i < 64; i++) src[i] = Math.round(128 + 110 * Math.sin((i / 64) * Math.PI * 2));
+          const res = runBWTBlock(src, 45, 20, false);
+          return { src, out: res.out, mtf: res.mtf, primary: res.primary, ph: 0, blockTick: 0 };
+        },
+        reset(st) {
+          for (let i = 0; i < 64; i++) st.src[i] = Math.round(128 + 110 * Math.sin((i / 64) * Math.PI * 2));
+        },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          st.blockTick++;
+          if ((st.blockTick & 511) === 0) {
+            const mut = p.p5 / 100, grit = p.p3 / 100;
+            const bStep = Math.floor(beatPos * 4);
+            for (let i = 0; i < 64; i++) {
+              const baseWave = Math.round(128 + 100 * Math.sin((i / 64) * Math.PI * 2 + bStep * mut * 0.7));
+              const sawGrit = ((i * (4 + (bStep & 3))) & 255);
+              let v = Math.round(baseWave * (1 - grit) + sawGrit * grit);
+              if (mode === 'fb') v = Math.round(v * 0.55 + st.out[i] * 0.45);
+              st.src[i] = v & 255;
+            }
+            const res = runBWTBlock(st.src, mode === 'mtf' ? 0 : p.p2, Math.round(p.p4 * 1.2), mode === 'xor');
+            st.out = res.out; st.mtf = res.mtf; st.primary = res.primary;
+          }
+
+          st.ph = (st.ph + (hz * (1 + crossMod * 0.25) * 64) / sr) % 64;
+          const i0 = Math.floor(st.ph) & 63, i1 = (i0 + 1) & 63, frac = st.ph - Math.floor(st.ph);
+          const vL = st.out[i0] * (1 - frac) + st.out[i1] * frac;
+          const skew = Math.round(p.p6);
+          const vR = st.out[(i0 + skew) & 63] * (1 - frac) + st.out[(i1 + skew) & 63] * frac;
+          return [(vL - 128) / 128, (vR - 128) / 128];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // Top: Source Block · Bottom: BWT/MTF Transformed Block
+          const pad = 14, mid = h * 0.52, plotW = w - pad * 2, bandH = h * 0.32;
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`64-Byte BWT Block · Primary Index = ${st.primary} · Unwind ${Math.round(p.p2)}%`, pad, 18);
+
+          const drawWave = (arr, yBase, color) => {
+            ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+            for (let i = 0; i < 64; i++) {
+              const x = pad + (i / 63) * plotW;
+              const y = yBase + bandH - (arr[i] / 255) * bandH;
+              if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          };
+          drawWave(st.src, 28, tc.c1);
+          drawWave(st.out, mid + 6, tc.c3);
+
+          ctx.fillStyle = tc.muted;
+          ctx.fillText('Top: Source Wave · Bottom: BWT + Move-To-Front Output', pad, h - 8);
+        }
+      },
+
+      // -----------------------------------------------------------------------
+      // 11. STRUCTURED MEMORY-BUS SURFER (BUILT-IN ROMS + DROP ANY FILE)
+      // -----------------------------------------------------------------------
+      {
+        id: 'bussurf', name: 'Memory-Bus Surfer', short: 'Bus-Surf',
+        desc: 'Bytebeat pointer expressions scrubbing structured ROMs (fonts, PNGs, opcodes) or any dropped file',
+        modes: [
+          { id: 'font',   label: 'Font ROM' },
+          { id: 'png',    label: 'PNG ROM' },
+          { id: 'ops',    label: 'Opcode ROM' },
+          { id: 'custom', label: 'User File' }
+        ],
+        knobs: [
+          { key: 'p1', label: 'Ptr Pitch', min: 40, max: 520, step: 1, def: 120, fmt: v => `${Math.round(v)} Hz` },
+          { key: 'p2', label: 'Window Size', min: 16, max: 512, step: 8, def: 128, fmt: v => `${Math.round(v)} B` },
+          { key: 'p3', label: 'ROM Offset', min: 0, max: 100, step: 1, def: 12, fmt: v => `${Math.round(v)}%` },
+          { key: 'p4', label: 'XOR Jump', min: 0, max: 100, step: 1, def: 28, fmt: v => `${Math.round(v)}%` },
+          { key: 'p5', label: 'Byte Stride', min: 1, max: 16, step: 1, def: 1, fmt: v => `×${Math.round(v)}` },
+          { key: 'p6', label: 'Bit-Slice', min: 1, max: 8, step: 1, def: 8, fmt: v => `${Math.round(v)}-bit` }
+        ],
+        presets: [
+          { name: 'ASCII Font Table Arp', mode: 'font', params: { p1: 125, p2: 128, p3: 15, p4: 24, p5: 1, p6: 8 } },
+          { name: 'PNG Header Crunch', mode: 'png', params: { p1: 98, p2: 64, p3: 0, p4: 42, p5: 3, p6: 7 } },
+          { name: '6502 Opcode Lead', mode: 'ops', params: { p1: 185, p2: 96, p3: 32, p4: 58, p5: 2, p6: 6 } }
+        ],
+        createState() { return { ph: 0, lastAddr: 0, lastByte: 128 }; },
+        reset(st) { st.ph = 0; st.lastAddr = 0; },
+        _getRom(mode) {
+          if (mode === 'custom' && ROMS.custom && ROMS.custom.length > 16) return ROMS.custom;
+          if (mode === 'png') return ROMS.png;
+          if (mode === 'ops') return ROMS.ops;
+          return ROMS.font;
+        },
+        step(st, p, mode, sr, hz, beatPos, crossMod) {
+          const rom = this._getRom(mode);
+          const win = Math.max(16, Math.min(rom.length, Math.round(p.p2)));
+          const offset = Math.floor((p.p3 / 100) * Math.max(0, rom.length - win));
+          const stride = Math.max(1, Math.round(p.p5));
+          st.ph = (st.ph + (hz * (1 + crossMod * 0.25) * win) / sr) % win;
+
+          const stepXor = Math.round((p.p4 / 100) * (win - 1));
+          const rel = ((Math.floor(st.ph) * stride) ^ ((Math.floor(beatPos * 4) * 13) & stepXor)) % win;
+          const addr = (offset + rel) % rom.length;
+          st.lastAddr = addr;
+
+          const mask = (256 - (1 << (8 - Math.round(p.p6)))) & 255;
+          const bL = rom[addr] & mask;
+          const bR = rom[(addr + (win >> 2)) % rom.length] & mask;
+          st.lastByte = bL;
+          return [(bL - 128) / 128, (bR - 128) / 128];
+        },
+        draw(ctx, w, h, st, p, tc) {
+          // Live Hex-Dump Memory Inspector
+          const rom = this._getRom(activeSlot().mode);
+          const pad = 12, top = 28;
+          const winStart = Math.max(0, (st.lastAddr & ~15) - 48);
+          ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = tc.fg;
+          ctx.fillText(`Bus Ptr: 0x${st.lastAddr.toString(16).toUpperCase().padStart(5, '0')} = 0x${st.lastByte.toString(16).toUpperCase().padStart(2, '0')} (${rom.length} B)`, pad, 18);
+
+          const rows = 9, cols = 8;
+          const rowH = (h - top - 12) / rows;
+          const colW = (w - pad * 2 - 58) / cols;
+
+          for (let r = 0; r < rows; r++) {
+            const rowAddr = (winStart + r * cols) % rom.length;
+            const y = top + r * rowH + rowH * 0.72;
+            ctx.fillStyle = tc.muted;
+            ctx.fillText(rowAddr.toString(16).toUpperCase().padStart(4, '0'), pad, y);
+            for (let c = 0; c < cols; c++) {
+              const a = (rowAddr + c) % rom.length;
+              const b = rom[a];
+              const x = pad + 48 + c * colW;
+              if (a === st.lastAddr) {
+                ctx.fillStyle = tc.primary;
+                ctx.fillRect(x - 3, top + r * rowH + 1, colW - 2, rowH - 2);
+                ctx.fillStyle = tc.bg;
+              } else {
+                ctx.fillStyle = b > 180 ? tc.c3 : b > 90 ? tc.c1 : tc.muted;
+              }
+              ctx.fillText(b.toString(16).toUpperCase().padStart(2, '0'), x, y);
+            }
+          }
+        }
+      }
+    ];
+
+    function getEngine(id) { return ENGINES.find(e => e.id === id) || ENGINES[0]; }
+
+    // =========================================================================
+    // 4. APPLICATION STATE & DUAL-SLOT ENGINE ARCHITECTURE
+    // =========================================================================
+
+    function makeSlot(slotId, engineId, enabled) {
+      const eng = getEngine(engineId);
+      const pre = eng.presets[0];
+      return {
+        id: slotId,
+        engineId,
+        enabled,
+        mode: pre.mode,
+        params: { ...pre.params },
+        clockMult: 1,
+        level: slotId === 'A' ? 0.85 : 0.78,
+        pan: slotId === 'A' ? -0.2 : 0.25,
+        meter: 0,
+        st: eng.createState()
+      };
+    }
+
+    const app = {
+      isPlaying: false,
+      globalBpm: 120,
+      globalBeat: 0,
+      volume: 0.44,
+      filterMode: 'warm',
+      selectedSlot: 'A',
+      crossDepth: 0,
+      crossMode: 'MOD', // 'MOD' (FM/param mod) | 'RING' | 'XOR'
+      // Tuning
+      scaleEnabled: false,
+      scaleId: 'minor_pent',
+      keyRoot: 9,
+      // Keyboard & MIDI
+      kbdMode: 'free', // 'free' | 'gate'
+      kbdOctave: 3,
+      kbdLatch: false,
+      vi49Enabled: true,
+      vi49Detected: false,
+      vi49Name: '',
+      vi49PadCh: 'auto',
+      // Ableton Link
+      browserLink: true,
+      midiClock: true,
+      linkBridgeConnected: false,
+      linkPeers: new Set(),
+      peerId: 'irq_' + Math.random().toString(36).slice(2, 8),
+      lastMidiClkMs: 0,
+      midiClkDts: []
+    };
+
+    const slots = {
+      A: makeSlot('A', 'lz77', true),
+      B: makeSlot('B', 'subleq', false)
+    };
+    function activeSlot() { return slots[app.selectedSlot]; }
+
+    const rt = {
+      activeNotes: [],
+      liveHz: 0,
+      pitchBend: 0,
+      gateOpen: false,
+      gateEnv: 0,
+      vel: 0.9,
+      sustainDown: false,
+      sustainedIds: new Set()
+    };
+
+    const SCOPE_N = 256;
+    const scopeL = new Float32Array(SCOPE_N);
+    const scopeR = new Float32Array(SCOPE_N);
+    let scopeIdx = 0;
+
+    // =========================================================================
+    // 5. WEB AUDIO STEREO DSP ENGINE + STEREO WAV EXPORTER
+    // =========================================================================
+
+    let audioCtx = null, scriptNode = null, dcFilter = null, dacFilter = null, limiter = null, masterGain = null;
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      scriptNode = audioCtx.createScriptProcessor(1024, 0, 2);
+
+      dcFilter = audioCtx.createBiquadFilter();
+      dcFilter.type = 'highpass'; dcFilter.frequency.value = 22;
+
+      dacFilter = audioCtx.createBiquadFilter();
+      dacFilter.type = 'lowpass'; dacFilter.frequency.value = app.filterMode === 'warm' ? 4800 : 19500;
+
+      limiter = audioCtx.createDynamicsCompressor();
+      limiter.threshold.value = -7; limiter.ratio.value = 8; limiter.attack.value = 0.003; limiter.release.value = 0.1;
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0;
+
+      scriptNode.onaudioprocess = (ev) => {
+        const outL = ev.outputBuffer.getChannelData(0);
+        const outR = ev.outputBuffer.getChannelData(1);
+        const gateActive = (app.kbdMode === 'gate' && (rt.gateOpen || rt.gateEnv > 0.001));
+
+        if (!app.isPlaying && !gateActive) {
+          outL.fill(0); outR.fill(0);
+          slots.A.meter *= 0.85; slots.B.meter *= 0.85;
+          return;
+        }
+
+        const sr = audioCtx.sampleRate;
+        const beatInc = (app.globalBpm / 60) / sr;
+        const bend = Math.pow(2, rt.pitchBend / 12);
+        const engA = getEngine(slots.A.engineId);
+        const engB = getEngine(slots.B.engineId);
+        const cross = app.crossDepth / 100;
+
+        let pkA = 0, pkB = 0;
+
+        for (let i = 0; i < outL.length; i++) {
+          if (app.isPlaying) app.globalBeat += beatInc;
+
+          const envTarget = (app.kbdMode === 'gate') ? (rt.gateOpen ? rt.vel : 0) : 1;
+          rt.gateEnv += (envTarget - rt.gateEnv) * (rt.gateOpen ? 0.03 : 0.005);
+          const envGain = app.kbdMode === 'gate' ? rt.gateEnv : 1;
+
+          let aL = 0, aR = 0, bL = 0, bR = 0;
+          if (slots.A.enabled) {
+            const baseHzA = (rt.liveHz > 0 && app.selectedSlot === 'A') ? rt.liveHz : (slots.A.params.p1 || 130);
+            const hzA = quantizeHz(baseHzA * bend);
+            [aL, aR] = engA.step(slots.A.st, slots.A.params, slots.A.mode, sr, hzA, app.globalBeat * slots.A.clockMult, 0);
+            aL *= slots.A.level; aR *= slots.A.level;
+            const pA = Math.max(Math.abs(aL), Math.abs(aR));
+            if (pA > pkA) pkA = pA;
+          }
+
+          if (slots.B.enabled) {
+            const baseHzB = (rt.liveHz > 0 && app.selectedSlot === 'B') ? rt.liveHz : (slots.B.params.p1 || 130);
+            const hzB = quantizeHz(baseHzB * bend);
+            const crossIn = (app.crossMode === 'MOD' && slots.A.enabled) ? ((aL + aR) * 0.5 * cross) : 0;
+            [bL, bR] = engB.step(slots.B.st, slots.B.params, slots.B.mode, sr, hzB, app.globalBeat * slots.B.clockMult, crossIn);
+            if (slots.A.enabled && cross > 0.01) {
+              if (app.crossMode === 'RING') {
+                bL = bL * (1 - cross) + (bL * aL * 1.4) * cross;
+                bR = bR * (1 - cross) + (bR * aR * 1.4) * cross;
+              } else if (app.crossMode === 'XOR') {
+                const xL = ((((bL * 127 + 128) | 0) ^ ((aL * 127 + 128) | 0)) - 128) / 128;
+                const xR = ((((bR * 127 + 128) | 0) ^ ((aR * 127 + 128) | 0)) - 128) / 128;
+                bL = bL * (1 - cross) + xL * cross;
+                bR = bR * (1 - cross) + xR * cross;
+              }
+            }
+            bL *= slots.B.level; bR *= slots.B.level;
+            const pB = Math.max(Math.abs(bL), Math.abs(bR));
+            if (pB > pkB) pkB = pB;
+          }
+
+          const panA = (slots.A.pan + 1) * Math.PI * 0.25;
+          const panB = (slots.B.pan + 1) * Math.PI * 0.25;
+          const mixL = (aL * Math.cos(panA) + bL * Math.cos(panB)) * envGain;
+          const mixR = (aR * Math.sin(panA) + bR * Math.sin(panB)) * envGain;
+          const norm = (slots.A.enabled && slots.B.enabled) ? 0.72 : 0.92;
+
+          const fL = Math.max(-1, Math.min(1, mixL * norm));
+          const fR = Math.max(-1, Math.min(1, mixR * norm));
+          outL[i] = fL; outR[i] = fR;
+
+          if ((i & 3) === 0) {
+            scopeL[scopeIdx] = fL;
+            scopeR[scopeIdx] = fR;
+            scopeIdx = (scopeIdx + 1) & (SCOPE_N - 1);
+          }
+        }
+        slots.A.meter = slots.A.meter * 0.65 + pkA * 0.35;
+        slots.B.meter = slots.B.meter * 0.65 + pkB * 0.35;
+      };
+
+      scriptNode.connect(dcFilter);
+      dcFilter.connect(dacFilter);
+      dacFilter.connect(limiter);
+      limiter.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+    }
+
+    function ensureAudioForKey() {
+      initAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+      masterGain.gain.setTargetAtTime(app.volume, audioCtx.currentTime, 0.015);
+    }
+
+    function togglePlay(broadcast = true) {
+      initAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      app.isPlaying = !app.isPlaying;
+      masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+      masterGain.gain.setTargetAtTime(app.isPlaying ? app.volume : 0, audioCtx.currentTime, 0.02);
+      document.getElementById('playBtn').setAttribute('aria-pressed', String(app.isPlaying));
+      document.getElementById('playLabel').textContent = app.isPlaying ? 'Stop' : 'Play';
+      document.getElementById('playIcon').innerHTML = app.isPlaying
+        ? '<rect x="3" y="3" width="10" height="10" rx="1.5"/>'
+        : '<path d="M4 2.5v11l9.5-5.5L4 2.5z"/>';
+      if (broadcast) broadcastLink('state');
+    }
+
+    function exportWav() {
+      const sr = 22050, sec = 8, N = sr * sec;
+      const buf = new ArrayBuffer(44 + N * 4), v = new DataView(buf);
+      const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      ws(0, 'RIFF'); v.setUint32(4, 36 + N * 4, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+      v.setUint32(24, sr, true); v.setUint32(28, sr * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true);
+      ws(36, 'data'); v.setUint32(40, N * 4, true);
+
+      const engA = getEngine(slots.A.engineId), stA = engA.createState();
+      const engB = getEngine(slots.B.engineId), stB = engB.createState();
+      const beatInc = (app.globalBpm / 60) / sr;
+      const cross = app.crossDepth / 100;
+      let dcXL = 0, dcYL = 0, dcXR = 0, dcYR = 0;
+
+      for (let i = 0; i < N; i++) {
+        const beat = i * beatInc;
+        let aL = 0, aR = 0, bL = 0, bR = 0;
+        if (slots.A.enabled) {
+          [aL, aR] = engA.step(stA, slots.A.params, slots.A.mode, sr, quantizeHz(slots.A.params.p1 || 130), beat * slots.A.clockMult, 0);
+          aL *= slots.A.level; aR *= slots.A.level;
+        }
+        if (slots.B.enabled) {
+          const ci = (app.crossMode === 'MOD' && slots.A.enabled) ? ((aL + aR) * 0.5 * cross) : 0;
+          [bL, bR] = engB.step(stB, slots.B.params, slots.B.mode, sr, quantizeHz(slots.B.params.p1 || 130), beat * slots.B.clockMult, ci);
+          bL *= slots.B.level; bR *= slots.B.level;
+        }
+        const norm = (slots.A.enabled && slots.B.enabled) ? 0.72 : 0.9;
+        const xL = (aL + bL) * norm, xR = (aR + bR) * norm;
+        const yL = xL - dcXL + 0.992 * dcYL; dcXL = xL; dcYL = yL;
+        const yR = xR - dcXR + 0.992 * dcYR; dcXR = xR; dcYR = yR;
+        v.setInt16(44 + i * 4, Math.round(Math.max(-1, Math.min(1, yL * 0.85)) * 32767), true);
+        v.setInt16(44 + i * 4 + 2, Math.round(Math.max(-1, Math.min(1, yR * 0.85)) * 32767), true);
+      }
+      const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+      const a = document.createElement('a'); a.href = url; a.download = `irq-${slots.A.engineId}-${Math.round(app.globalBpm)}bpm.wav`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // =========================================================================
+    // 6. ABLETON LINK (BROWSER LINK + WS BRIDGE + MIDI CLOCK)
+    // =========================================================================
+
+    const NODE_BRIDGE = `// IRQ Ableton Link WebSocket Bridge\n// npm install abletonlink ws && node irq-link-bridge.js\nconst AbletonLink = require('abletonlink');\nconst { WebSocketServer } = require('ws');\nconst link = new AbletonLink(120, 4, true);\nconst wss = new WebSocketServer({ port: 20880 });\nlink.startUpdate(30, (beat, phase, bpm) => {\n  const m = JSON.stringify({ bpm, beat, phase, peers: link.getNumPeers() });\n  wss.clients.forEach(c => c.readyState === 1 && c.send(m));\n});\nwss.on('connection', ws => ws.on('message', r => {\n  try { const d = JSON.parse(r); if (typeof d.bpm === 'number') link.bpm = d.bpm; } catch {}\n}));`;
+
+    let linkBc = null, linkWs = null;
+    function initLink() {
+      if (typeof BroadcastChannel === 'undefined') return;
+      try {
+        linkBc = new BroadcastChannel('irq-ableton-link');
+        linkBc.onmessage = (e) => {
+          const m = e.data;
+          if (!app.browserLink || !m || m.peerId === app.peerId) return;
+          app.linkPeers.add(m.peerId);
+          if (m.type === 'hello') broadcastLink('state');
+          else {
+            if (typeof m.bpm === 'number' && Math.abs(m.bpm - app.globalBpm) > 0.1) setGlobalBpm(m.bpm, false);
+            if (typeof m.beat === 'number' && Math.abs(m.beat - app.globalBeat) > 0.1) app.globalBeat = m.beat;
+          }
+          updateLinkUI();
+        };
+        linkBc.postMessage({ type: 'hello', peerId: app.peerId });
+      } catch (_) {}
+    }
+
+    function broadcastLink(type) {
+      const p = { type, peerId: app.peerId, bpm: app.globalBpm, beat: app.globalBeat, playing: app.isPlaying };
+      if (app.browserLink && linkBc) try { linkBc.postMessage(p); } catch (_) {}
+      if (app.linkBridgeConnected && linkWs?.readyState === 1) try { linkWs.send(JSON.stringify(p)); } catch (_) {}
+    }
+
+    function updateLinkUI() {
+      const dot = document.getElementById('linkDot'), lbl = document.getElementById('linkBtnLabel');
+      const bBtn = document.getElementById('browserLinkBtn'), mBtn = document.getElementById('midiClockBtn');
+      bBtn.textContent = `Browser Link: ${app.browserLink ? 'ON' : 'OFF'}`;
+      bBtn.style.background = app.browserLink ? 'var(--primary)' : 'var(--card)';
+      bBtn.style.color = app.browserLink ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+      mBtn.textContent = `MIDI Clock: ${app.midiClock ? 'ON' : 'OFF'}`;
+      mBtn.style.background = app.midiClock ? 'var(--primary)' : 'var(--card)';
+      mBtn.style.color = app.midiClock ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+      if (app.linkBridgeConnected) { dot.style.background = 'var(--success)'; lbl.textContent = 'Link Bridge'; }
+      else if (app.linkPeers.size > 0) { dot.style.background = 'var(--success)'; lbl.textContent = `Link (${app.linkPeers.size + 1})`; }
+      else { dot.style.background = app.browserLink ? 'var(--chart-1)' : 'var(--muted-foreground)'; lbl.textContent = app.browserLink ? 'Link' : 'Link Off'; }
+    }
+
+    function setGlobalBpm(val, bc = true) {
+      app.globalBpm = Math.max(40, Math.min(240, Math.round(val * 2) / 2));
+      document.getElementById('globalBpmInput').value = String(app.globalBpm);
+      if (bc) broadcastLink('bpm');
+    }
+
+    const taps = [];
+    function tapTempo() {
+      const now = performance.now();
+      if (taps.length && now - taps[taps.length - 1] > 2000) taps.length = 0;
+      taps.push(now); if (taps.length > 5) taps.shift();
+      if (taps.length >= 2) {
+        let sum = 0; for (let i = 1; i < taps.length; i++) sum += taps[i] - taps[i - 1];
+        setGlobalBpm(60000 / (sum / (taps.length - 1)), true);
+      }
+    }
+
+    // =========================================================================
+    // 7. WEB MIDI + ALESIS VI49 AUTO-MAPPING + PLAYABLE KEYBOARD
+    // =========================================================================
+
+    let midiAccess = null;
+    async function connectMidi(silent = false) {
+      const btn = document.getElementById('midiBtn');
+      if (!navigator.requestMIDIAccess) { btn.textContent = 'MIDI: N/A'; return; }
+      try {
+        midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+        const bind = () => {
+          let count = 0, vi49 = '';
+          for (const inp of midiAccess.inputs.values()) {
+            inp.onmidimessage = onMidi;
+            count++;
+            if (/vi\s*49|alesis\s*vi/i.test(`${inp.manufacturer || ''} ${inp.name || ''}`)) vi49 = inp.name || 'Alesis VI49';
+          }
+          app.vi49Detected = Boolean(vi49);
+          app.vi49Name = vi49;
+          btn.textContent = count ? `MIDI (${count})` : 'MIDI';
+          if (count) { btn.style.background = 'var(--primary)'; btn.style.color = 'var(--primary-foreground)'; }
+          document.getElementById('vi49Dot').style.background = vi49 ? 'var(--success)' : 'var(--chart-1)';
+          document.getElementById('vi49Label').textContent = vi49 ? 'VI49 Active' : 'VI49';
+          document.getElementById('vi49StatusBadge').textContent = vi49
+            ? `Connected: ${vi49} · Auto-Mapped`
+            : 'Profile Ready · Auto-detects VI49 USB';
+        };
+        bind();
+        midiAccess.onstatechange = bind;
+      } catch (_) {
+        if (!silent) document.getElementById('midiMon').textContent = 'MIDI permission denied';
+      }
+    }
+
+    function isPadEvent(ch0, note) {
+      if (!app.vi49Enabled || app.vi49PadCh === 'off' || note < 36 || note > 51) return false;
+      if (app.vi49PadCh === 'auto') return ch0 === 9 || ch0 === 1;
+      return ch0 === 0;
+    }
+
+    function onMidi(ev) {
+      const d = ev.data, st = d[0], d1 = d[1] || 0, d2 = d[2] || 0;
+      if (st === 0xF8 && app.midiClock) {
+        const now = performance.now();
+        if (app.lastMidiClkMs > 0) {
+          const dt = now - app.lastMidiClkMs;
+          if (dt > 5 && dt < 120) {
+            app.midiClkDts.push(dt); if (app.midiClkDts.length > 24) app.midiClkDts.shift();
+            if (app.midiClkDts.length >= 12) {
+              const avg = app.midiClkDts.reduce((a, b) => a + b, 0) / app.midiClkDts.length;
+              const mb = 60000 / (avg * 24);
+              if (Math.abs(mb - app.globalBpm) > 0.6) setGlobalBpm(mb, false);
+            }
+          }
+        }
+        app.lastMidiClkMs = now; return;
+      }
+      if (st === 0xFA && app.midiClock) { app.globalBeat = 0; if (!app.isPlaying) togglePlay(false); return; }
+      if (st === 0xFC && app.midiClock) { if (app.isPlaying) togglePlay(false); return; }
+      if (st === 0xF0 && d.length >= 6 && d[1] === 0x7F && d[3] === 0x06) {
+        if (d[4] === 0x01 && app.isPlaying) togglePlay(true);
+        else if ((d[4] === 0x02 || d[4] === 0x03) && !app.isPlaying) togglePlay(true);
+        return;
+      }
+
+      const cmd = st & 0xF0, ch0 = st & 0x0F;
+      const mon = document.getElementById('midiMon');
+
+      if (cmd === 0x90 && d2 > 0) {
+        if (isPadEvent(ch0, d1)) {
+          const pIdx = d1 - 36;
+          if (pIdx < ENGINES.length) {
+            switchEngine(ENGINES[pIdx].id);
+            mon.textContent = `Pad ${pIdx + 1} → ${ENGINES[pIdx].short}`;
+          } else if (pIdx === 11) { slots.A.enabled = !slots.A.enabled; syncMixerUI(); }
+          else if (pIdx === 12) { slots.B.enabled = !slots.B.enabled; syncMixerUI(); }
+          else if (pIdx === 13) { selectSlot(app.selectedSlot === 'A' ? 'B' : 'A'); }
+          else if (pIdx === 14) { app.crossDepth = app.crossDepth > 0 ? 0 : 65; syncMixerUI(); }
+          else if (pIdx === 15) { mutateActiveEngine(); }
+        } else {
+          rt.sustainedIds.delete(`m_${d1}`);
+          noteOn(`m_${d1}`, d1, d2 / 127);
+          mon.textContent = `Key ${NOTE_NAMES[d1 % 12]}${Math.floor(d1 / 12) - 1} v${d2}`;
+        }
+        return;
+      }
+      if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+        if (!isPadEvent(ch0, d1)) {
+          if (rt.sustainDown) rt.sustainedIds.add(`m_${d1}`);
+          else noteOff(`m_${d1}`);
+        }
+        return;
+      }
+      if (cmd === 0xE0) { rt.pitchBend = ((((d2 << 7) | d1) - 8192) / 8192) * 2; return; }
+      if (cmd === 0xD0 && app.vi49Enabled) {
+        // Aftertouch gently boosts Cross-IRQ or Engine Knob 4
+        const eng = getEngine(activeSlot().engineId);
+        const k = eng.knobs[3];
+        if (k) {
+          activeSlot().params[k.key] = Math.round(k.min + (d1 / 127) * (k.max - k.min));
+          refreshKnobs();
+        }
+        return;
+      }
+      if (cmd === 0xB0) {
+        const cc = d1, norm = d2 / 127;
+        if (cc === 64) {
+          const down = d2 >= 64;
+          if (rt.sustainDown && !down) { rt.sustainDown = false; rt.sustainedIds.forEach(noteOff); rt.sustainedIds.clear(); }
+          else rt.sustainDown = down;
+          return;
+        }
+        if (cc === 119 && d2 >= 64 && !app.isPlaying) togglePlay(true);
+        else if (cc === 118 && d2 >= 64 && app.isPlaying) togglePlay(true);
+        else if (cc === 1) {
+          const eng = getEngine(activeSlot().engineId), k = eng.knobs[3];
+          if (k) { activeSlot().params[k.key] = Math.round(k.min + norm * (k.max - k.min)); refreshKnobs(); }
+          mon.textContent = `Mod CC1 → ${k?.label}`;
+        } else if (cc >= 20 && cc <= 25) {
+          // VI49 Knobs K1-K6 -> Active Engine's 6 Knobs!
+          const eng = getEngine(activeSlot().engineId);
+          const k = eng.knobs[cc - 20];
+          if (k) {
+            const val = Math.round((k.min + norm * (k.max - k.min)) / k.step) * k.step;
+            activeSlot().params[k.key] = val;
+            refreshKnobs();
+            mon.textContent = `VI49 K${cc - 19} → ${k.label}: ${k.fmt(val)}`;
+          }
+        } else if (cc >= 26 && cc <= 31) {
+          // VI49 Knobs K7-K12 -> Mix & Cross-IRQ
+          if (cc === 26) slots.A.level = norm;
+          else if (cc === 27) slots.B.level = norm;
+          else if (cc === 28) slots.A.pan = norm * 2 - 1;
+          else if (cc === 29) slots.B.pan = norm * 2 - 1;
+          else if (cc === 30) app.crossDepth = Math.round(norm * 100);
+          else if (cc === 31) {
+            app.volume = norm;
+            document.getElementById('volSlider').value = String(Math.round(norm * 100));
+            if (masterGain && audioCtx && app.isPlaying) masterGain.gain.setTargetAtTime(app.volume, audioCtx.currentTime, 0.02);
+          }
+          syncMixerUI();
+          mon.textContent = `VI49 K${cc - 19} (CC${cc}) = ${d2}`;
+        }
+      }
+    }
+
+    function noteOn(id, midi, vel = 0.9, customHz = null) {
+      let hz = customHz;
+      if (!hz) {
+        if (app.scaleEnabled) {
+          const sc = getActiveScale(), rootM = (app.kbdOctave + 1) * 12 + app.keyRoot;
+          hz = degreeToHz(midi - rootM, sc, rootM);
+        } else {
+          hz = midiToHz(midi);
+        }
+      }
+      const idx = rt.activeNotes.findIndex(n => n.id === id);
+      if (idx !== -1) rt.activeNotes.splice(idx, 1);
+      rt.activeNotes.push({ id, midi, hz, vel });
+      applyTopNote();
+      highlightKeys();
+      if (app.kbdMode === 'gate') ensureAudioForKey();
+      else if (!app.isPlaying) togglePlay(true);
+    }
+
+    function noteOff(id) {
+      if (app.kbdLatch) return;
+      const idx = rt.activeNotes.findIndex(n => n.id === id);
+      if (idx !== -1) rt.activeNotes.splice(idx, 1);
+      applyTopNote();
+      highlightKeys();
+    }
+
+    function applyTopNote() {
+      const top = rt.activeNotes[rt.activeNotes.length - 1];
+      if (!top) { rt.gateOpen = false; return; }
+      rt.liveHz = top.hz; rt.vel = Math.max(0.25, top.vel); rt.gateOpen = true;
+      document.getElementById('noteReadout').textContent = `${hzToNote(top.hz)} · ${Math.round(top.hz)} Hz`;
+    }
+
+    // Playable Keyboard
+    const QWERTY = ['KeyZ','KeyS','KeyX','KeyD','KeyC','KeyV','KeyG','KeyB','KeyH','KeyN','KeyJ','KeyM','KeyQ','Digit2','KeyW','Digit3','KeyE','KeyR','Digit5','KeyT','Digit6','KeyY','Digit7','KeyU','KeyI'];
+    const QLABELS = ['Z','S','X','D','C','V','G','B','H','N','J','M','Q','2','W','3','E','R','5','T','6','Y','7','U','I'];
+    let kbdKeys = [], kbdDown = false, kbdLastId = null;
+
+    window.addEventListener('pointerup', () => {
+      if (kbdDown) { kbdDown = false; if (kbdLastId) noteOff(kbdLastId); kbdLastId = null; }
+    });
+
+    function renderKeyboard() {
+      const box = document.getElementById('keyboardContainer');
+      box.innerHTML = ''; kbdKeys = [];
+      const sc = getActiveScale();
+      const baseMidi = (app.kbdOctave + 1) * 12;
+
+      if (app.scaleEnabled && sc.group !== '12-TET') {
+        const N = sc.steps.length, count = Math.min(24, Math.max(15, N + 4));
+        const rootM = baseMidi + app.keyRoot;
+        const grid = document.createElement('div');
+        grid.className = 'piano-bed grid gap-1 min-w-[520px]';
+        grid.style.gridTemplateColumns = `repeat(${count}, minmax(0, 1fr))`;
+        for (let i = 0; i < count; i++) {
+          const deg = i % N, cents = deg === 0 ? 0 : Math.round(sc.steps[deg - 1]);
+          const hz = degreeToHz(i, sc, rootM), id = `k_${i}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `micro-key h-20 rounded-lg flex flex-col items-center justify-between py-1 px-0.5 cursor-pointer ${deg === 0 ? 'is-octave' : ''}`;
+          btn.innerHTML = `<span class="text-xs font-mono text-[var(--muted-foreground)]">${QLABELS[i] || ''}</span><span class="text-xs font-semibold font-mono">${deg === 0 ? '1/1' : deg}</span><span class="text-xs font-mono opacity-80">${cents}¢</span>`;
+          btn.addEventListener('pointerdown', e => { kbdDown = true; kbdLastId = id; noteOn(id, rootM + i, 0.9, hz); e.preventDefault(); });
+          btn.addEventListener('pointerenter', () => { if (kbdDown && kbdLastId !== id) { if (kbdLastId) noteOff(kbdLastId); kbdLastId = id; noteOn(id, rootM + i, 0.9, hz); } });
+          btn.addEventListener('pointerup', () => { kbdDown = false; noteOff(id); kbdLastId = null; });
+          grid.appendChild(btn);
+          kbdKeys.push({ el: btn, id, midi: rootM + i, hz });
+        }
+        box.appendChild(grid);
+      } else {
+        const whites = [0,2,4,5,7,9,11, 12,14,16,17,19,21,23, 24];
+        const blacks = [{s:1,p:0.68},{s:3,p:1.72},{s:6,p:3.68},{s:8,p:4.7},{s:10,p:5.74},{s:13,p:7.68},{s:15,p:8.72},{s:18,p:10.68},{s:20,p:11.7},{s:22,p:12.74}];
+        const bed = document.createElement('div');
+        bed.className = 'piano-bed flex h-24 min-w-[520px]';
+        const wire = (el, id, m) => {
+          el.addEventListener('pointerdown', e => { kbdDown = true; kbdLastId = id; noteOn(id, m, 0.9); e.preventDefault(); });
+          el.addEventListener('pointerenter', () => { if (kbdDown && kbdLastId !== id) { if (kbdLastId) noteOff(kbdLastId); kbdLastId = id; noteOn(id, m, 0.9); } });
+          el.addEventListener('pointerup', () => { kbdDown = false; noteOff(id); kbdLastId = null; });
+        };
+        whites.forEach(semi => {
+          const m = baseMidi + semi, id = `k_${semi}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'white-key flex-1 rounded-b-lg flex flex-col items-center justify-end pb-1 cursor-pointer';
+          btn.innerHTML = `<span class="text-xs font-mono opacity-60">${QLABELS[semi] || ''}</span><span class="text-xs font-medium">${NOTE_NAMES[semi % 12]}${Math.floor(m / 12) - 1}</span>`;
+          wire(btn, id, m); bed.appendChild(btn); kbdKeys.push({ el: btn, id, midi: m });
+        });
+        blacks.forEach(({ s, p }) => {
+          const m = baseMidi + s, id = `k_${s}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'black-key h-[60%] rounded-b-md flex flex-col items-center justify-end pb-1 cursor-pointer';
+          btn.style.left = `${(p / 15) * 100}%`; btn.style.width = `${(0.62 / 15) * 100}%`;
+          btn.innerHTML = `<span class="text-xs font-mono">${QLABELS[s] || ''}</span>`;
+          wire(btn, id, m); bed.appendChild(btn); kbdKeys.push({ el: btn, id, midi: m });
+        });
+        box.appendChild(bed);
+      }
+      highlightKeys();
+    }
+
+    function highlightKeys() {
+      const mSet = new Set(rt.activeNotes.map(n => n.midi)), idSet = new Set(rt.activeNotes.map(n => n.id));
+      kbdKeys.forEach(k => k.el.classList.toggle('is-down', idSet.has(k.id) || mSet.has(k.midi)));
+    }
+
+    const qHeld = new Set();
+    window.addEventListener('keydown', e => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Space') { e.preventDefault(); togglePlay(true); return; }
+      const idx = QWERTY.indexOf(e.code);
+      if (idx !== -1 && !qHeld.has(e.code)) {
+        qHeld.add(e.code);
+        const k = kbdKeys[idx];
+        if (k) noteOn(`q_${e.code}`, k.midi, 0.9, k.hz || null);
+      }
+    });
+    window.addEventListener('keyup', e => { if (qHeld.has(e.code)) { qHeld.delete(e.code); noteOff(`q_${e.code}`); } });
+
+    // =========================================================================
+    // 8. ROTARY KNOBS, ENGINE UI & BESPOKE PROCESS VISUALIZER LOOP
+    // =========================================================================
+
+    function getThemeColors() {
+      const cs = getComputedStyle(document.documentElement);
+      const r = (v, fb) => cs.getPropertyValue(v).trim() || fb;
+      const isL = document.documentElement.classList.contains('light');
+      return {
+        bg: r('--background', isL ? '#f8fafc' : '#111318'),
+        card: r('--card', isL ? '#ffffff' : '#181b22'),
+        border: r('--border', isL ? '#e2e8f0' : '#2b303b'),
+        fg: r('--foreground', isL ? '#0f172a' : '#f1f5f9'),
+        muted: r('--muted-foreground', isL ? '#64748b' : '#94a3b8'),
+        primary: r('--primary', '#2563eb'),
+        c1: r('--chart-1', '#3b82f6'),
+        c2: r('--chart-2', '#10b981'),
+        c3: r('--chart-3', '#f59e0b'),
+        c4: r('--chart-4', '#ef4444'),
+        c5: r('--chart-5', '#06b6d4')
+      };
+    }
+
+    function polar(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }; }
+    function arcPath(cx, cy, r, a0, a1) {
+      const s = polar(cx, cy, r, a1), e = polar(cx, cy, r, a0);
+      return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${(a1 - a0) <= 180 ? 0 : 1} 0 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+    }
+
+    let activeKnobRenderers = [];
+
+    function renderEngineControls() {
+      const slot = activeSlot();
+      const eng = getEngine(slot.engineId);
+      const color = slot.id === 'A' ? 'var(--chart-1)' : 'var(--chart-2)';
+
+      document.getElementById('engTitle').textContent = `${slot.id}: ${eng.name}`;
+      document.getElementById('engDesc').textContent = eng.desc;
+      document.getElementById('busSurfFileBar').classList.toggle('hidden', eng.id !== 'bussurf');
+      document.getElementById('busSurfFileBar').classList.toggle('flex', eng.id === 'bussurf');
+
+      // Highlight Engine Pills
+      document.querySelectorAll('.eng-pill').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.eng === eng.id);
+      });
+
+      // Presets
+      const pBar = document.getElementById('engPresetBar');
+      pBar.innerHTML = '';
+      eng.presets.forEach(pr => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = pr.name;
+        b.className = 'px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition';
+        b.addEventListener('click', () => {
+          slot.mode = pr.mode;
+          slot.params = { ...pr.params };
+          eng.reset(slot.st);
+          renderEngineControls();
+        });
+        pBar.appendChild(b);
+      });
+
+      // Mode buttons
+      const mBar = document.getElementById('engModeBar');
+      mBar.innerHTML = '';
+      eng.modes.forEach(m => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = m.label;
+        const active = slot.mode === m.id;
+        b.className = 'px-2.5 py-1 rounded-md font-medium cursor-pointer transition';
+        b.style.background = active ? 'var(--primary)' : 'transparent';
+        b.style.color = active ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+        b.addEventListener('click', () => { slot.mode = m.id; renderEngineControls(); });
+        mBar.appendChild(b);
+      });
+
+      // 6 Engine Knobs
+      const kGrid = document.getElementById('engKnobs');
+      kGrid.innerHTML = '';
+      activeKnobRenderers = [];
+
+      eng.knobs.forEach((spec, kIdx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'knob-wrap flex flex-col items-center gap-1 w-full max-w-[112px]';
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 64 64'); svg.setAttribute('width', '58'); svg.setAttribute('height', '58');
+        svg.setAttribute('class', 'knob-svg'); svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'slider');
+        svg.setAttribute('aria-label', spec.label);
+
+        const bg = document.createElementNS(ns, 'path');
+        bg.setAttribute('d', arcPath(32, 32, 24, -135, 135));
+        bg.setAttribute('fill', 'none'); bg.setAttribute('stroke', 'var(--border)'); bg.setAttribute('stroke-width', '4.5'); bg.setAttribute('stroke-linecap', 'round');
+        const arc = document.createElementNS(ns, 'path');
+        arc.setAttribute('fill', 'none'); arc.setAttribute('stroke', color); arc.setAttribute('stroke-width', '4.5'); arc.setAttribute('stroke-linecap', 'round');
+        const body = document.createElementNS(ns, 'circle');
+        body.setAttribute('cx', '32'); body.setAttribute('cy', '32'); body.setAttribute('r', '17.5');
+        body.setAttribute('fill', 'var(--background)'); body.setAttribute('stroke', 'var(--border)'); body.setAttribute('stroke-width', '1.5');
+        const ptr = document.createElementNS(ns, 'line');
+        ptr.setAttribute('stroke', 'var(--foreground)'); ptr.setAttribute('stroke-width', '2.5'); ptr.setAttribute('stroke-linecap', 'round');
+        svg.append(bg, arc, body, ptr);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'text-xs font-medium text-center leading-tight';
+        lbl.textContent = spec.label;
+        const valEl = document.createElement('div');
+        valEl.className = 'text-xs font-mono tabular-nums text-[var(--muted-foreground)] text-center';
+        const ccTag = document.createElement('div');
+        ccTag.className = 'text-xs font-mono text-[var(--muted-foreground)] opacity-60';
+        ccTag.textContent = `K${kIdx + 1}`;
+        wrap.append(svg, lbl, valEl);
+
+        const drawK = () => {
+          const v = slot.params[spec.key];
+          const norm = Math.max(0, Math.min(1, (v - spec.min) / (spec.max - spec.min)));
+          const ang = -135 + norm * 270;
+          if (norm > 0.005) { arc.setAttribute('d', arcPath(32, 32, 24, -135, ang)); arc.style.opacity = '1'; }
+          else { arc.setAttribute('d', ''); arc.style.opacity = '0'; }
+          const t = polar(32, 32, 13.5, ang), b = polar(32, 32, 4, ang);
+          ptr.setAttribute('x1', b.x.toFixed(2)); ptr.setAttribute('y1', b.y.toFixed(2));
+          ptr.setAttribute('x2', t.x.toFixed(2)); ptr.setAttribute('y2', t.y.toFixed(2));
+          valEl.textContent = spec.fmt(v);
+        };
+        const setV = (nv) => {
+          const cl = Math.max(spec.min, Math.min(spec.max, Math.round(nv / spec.step) * spec.step));
+          slot.params[spec.key] = cl;
+          if (spec.key === 'p1') rt.liveHz = 0;
+          drawK();
+        };
+
+        let drag = false, sy = 0, sv = 0;
+        svg.addEventListener('pointerdown', e => { drag = true; sy = e.clientY; sv = slot.params[spec.key]; svg.setPointerCapture(e.pointerId); e.preventDefault(); });
+        svg.addEventListener('pointermove', e => { if (drag) setV(sv + ((sy - e.clientY) / (e.shiftKey ? 320 : 135)) * (spec.max - spec.min)); });
+        svg.addEventListener('pointerup', () => { drag = false; });
+        svg.addEventListener('pointercancel', () => { drag = false; });
+        svg.addEventListener('wheel', e => { e.preventDefault(); setV(slot.params[spec.key] + (e.deltaY < 0 ? 1 : -1) * Math.max(spec.step, Math.round((spec.max - spec.min) / 40))); }, { passive: false });
+        svg.addEventListener('dblclick', () => setV(spec.def));
+
+        drawK();
+        activeKnobRenderers.push(drawK);
+        kGrid.appendChild(wrap);
+      });
+    }
+
+    function refreshKnobs() { activeKnobRenderers.forEach(fn => fn()); }
+
+    function switchEngine(engineId) {
+      const slot = activeSlot();
+      const eng = getEngine(engineId);
+      const pre = eng.presets[0];
+      slot.engineId = engineId;
+      slot.mode = pre.mode;
+      slot.params = { ...pre.params };
+      slot.st = eng.createState();
+      rt.liveHz = 0;
+      syncMixerUI();
+      renderEngineControls();
+    }
+
+    function selectSlot(slotId) {
+      app.selectedSlot = slotId;
+      document.getElementById('slotCardA').classList.toggle('is-selected', slotId === 'A');
+      document.getElementById('slotCardB').classList.toggle('is-selected', slotId === 'B');
+      document.getElementById('editingSlotBadge').textContent = `Editing IRQ ${slotId}`;
+      renderEngineControls();
+    }
+
+    function mutateActiveEngine() {
+      const slot = activeSlot(), eng = getEngine(slot.engineId);
+      eng.knobs.forEach(k => {
+        const span = k.max - k.min;
+        const next = slot.params[k.key] + (Math.random() * 2 - 1) * span * 0.35;
+        slot.params[k.key] = Math.max(k.min, Math.min(k.max, Math.round(next / k.step) * k.step));
+      });
+      slot.mode = eng.modes[(Math.random() * eng.modes.length) | 0].id;
+      renderEngineControls();
+    }
+
+    function syncMixerUI() {
+      ['A', 'B'].forEach(id => {
+        const s = slots[id], eng = getEngine(s.engineId);
+        document.getElementById(`slotName${id}`).textContent = eng.name;
+        const btn = document.getElementById(`slotOn${id}`);
+        btn.textContent = s.enabled ? 'ON' : 'OFF';
+        const col = id === 'A' ? 'var(--chart-1)' : 'var(--chart-2)';
+        btn.style.background = s.enabled ? col : 'var(--background)';
+        btn.style.color = s.enabled ? 'var(--background)' : 'var(--muted-foreground)';
+        btn.style.borderColor = s.enabled ? col : 'var(--border)';
+        document.getElementById(`vol${id}`).value = String(Math.round(s.level * 100));
+        document.getElementById(`pan${id}`).value = String(Math.round(s.pan * 100));
+      });
+      document.getElementById('crossSlider').value = String(app.crossDepth);
+      document.getElementById('crossVal').textContent = `${app.crossDepth}%`;
+      document.getElementById('crossModeBtn').textContent = app.crossMode;
+    }
+
+    // Visualizers
+    const procCanvas = document.getElementById('procCanvas'), procCtx = procCanvas.getContext('2d');
+    const scopeCanvas = document.getElementById('scopeCanvas'), scopeCtx = scopeCanvas.getContext('2d');
+
+    function drawFrame() {
+      const tc = getThemeColors();
+      const slot = activeSlot(), eng = getEngine(slot.engineId);
+
+      // 1) Primary Bespoke Process Visualizer
+      const r1 = procCanvas.getBoundingClientRect();
+      if (r1.width && r1.height) {
+        const dpr = window.devicePixelRatio || 1;
+        const W = Math.round(r1.width * dpr), H = Math.round(r1.height * dpr);
+        if (procCanvas.width !== W || procCanvas.height !== H) { procCanvas.width = W; procCanvas.height = H; }
+        procCtx.save(); procCtx.scale(dpr, dpr);
+        procCtx.fillStyle = tc.bg; procCtx.fillRect(0, 0, r1.width, r1.height);
+        eng.draw(procCtx, r1.width, r1.height, slot.st, slot.params, tc);
+        procCtx.restore();
+      }
+
+      // 2) Stereo Oscilloscope
+      const r2 = scopeCanvas.getBoundingClientRect();
+      if (r2.width && r2.height) {
+        const dpr = window.devicePixelRatio || 1;
+        const W = Math.round(r2.width * dpr), H = Math.round(r2.height * dpr);
+        if (scopeCanvas.width !== W || scopeCanvas.height !== H) { scopeCanvas.width = W; scopeCanvas.height = H; }
+        scopeCtx.save(); scopeCtx.scale(dpr, dpr);
+        scopeCtx.fillStyle = tc.bg; scopeCtx.fillRect(0, 0, r2.width, r2.height);
+        scopeCtx.strokeStyle = tc.border;
+        scopeCtx.beginPath(); scopeCtx.moveTo(0, r2.height / 2); scopeCtx.lineTo(r2.width, r2.height / 2); scopeCtx.stroke();
+
+        const trace = (arr, color) => {
+          scopeCtx.strokeStyle = color; scopeCtx.lineWidth = 1.6; scopeCtx.beginPath();
+          for (let i = 0; i < SCOPE_N; i++) {
+            const s = arr[(scopeIdx + i) & (SCOPE_N - 1)];
+            const x = (i / (SCOPE_N - 1)) * r2.width;
+            const y = r2.height * 0.5 - s * (r2.height * 0.42);
+            if (i === 0) scopeCtx.moveTo(x, y); else scopeCtx.lineTo(x, y);
+          }
+          scopeCtx.stroke();
+        };
+        trace(scopeL, tc.c1);
+        trace(scopeR, tc.c2);
+        scopeCtx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+        scopeCtx.fillStyle = tc.muted;
+        scopeCtx.fillText('Stereo Output (L / R)', 8, 16);
+        scopeCtx.restore();
+      }
+
+      // 3) Meters & Beat LEDs
+      document.getElementById('meterA').style.width = `${Math.min(100, Math.round(slots.A.meter * 140))}%`;
+      document.getElementById('meterB').style.width = `${Math.min(100, Math.round(slots.B.meter * 140))}%`;
+      const bInBar = Math.floor(app.globalBeat) & 3, bar = Math.floor(app.globalBeat / 4) + 1;
+      document.getElementById('barBeatReadout').textContent = `${bar}.${bInBar + 1}`;
+      document.querySelectorAll('.b-led').forEach((d, idx) => {
+        d.style.background = (app.isPlaying && idx === bInBar) ? (idx === 0 ? 'var(--chart-3)' : 'var(--primary)') : 'var(--border)';
+      });
+
+      requestAnimationFrame(drawFrame);
+    }
+
+    // =========================================================================
+    // 9. MOUNT & WIRE EVERYTHING
+    // =========================================================================
+
+    function mountUI() {
+      // Beat LEDs
+      const bBox = document.getElementById('beatLeds');
+      for (let i = 0; i < 4; i++) {
+        const d = document.createElement('span'); d.className = 'b-led w-2 h-2 rounded-full'; d.style.background = 'var(--border)';
+        bBox.appendChild(d);
+      }
+
+      // 11-Engine Selector Grid
+      const grid = document.getElementById('engineGrid');
+      ENGINES.forEach((e, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.eng = e.id;
+        btn.className = 'eng-pill px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition';
+        btn.title = e.desc;
+        btn.innerHTML = `<span class="font-mono opacity-60 mr-1">${String(idx + 1).padStart(2, '0')}</span>${e.short}`;
+        btn.addEventListener('click', () => switchEngine(e.id));
+        grid.appendChild(btn);
+      });
+
+      // Scale Dropdown & Key Root
+      const renderScaleUI = () => {
+        const sel = document.getElementById('scaleSelect');
+        sel.innerHTML = '';
+        SCALES.forEach(s => {
+          const o = document.createElement('option'); o.value = s.id; o.textContent = `${s.name} (${s.steps.length})`;
+          if (s.id === app.scaleId) o.selected = true;
+          sel.appendChild(o);
+        });
+        const btn = document.getElementById('scaleToggleBtn');
+        btn.textContent = app.scaleEnabled ? 'Scale: ON' : 'Scale: OFF';
+        btn.style.background = app.scaleEnabled ? 'var(--primary)' : 'var(--background)';
+        btn.style.color = app.scaleEnabled ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+        const sc = getActiveScale();
+        document.getElementById('scaleInfo').textContent = app.scaleEnabled
+          ? `${sc.name} on ${NOTE_NAMES[app.keyRoot]}${app.kbdOctave} · ${sc.steps.slice(0, 8).map(c => Math.round(c) + '¢').join(' ')}`
+          : `Free pitch · Enable Scale to snap to ${sc.name}`;
+      };
+      const kr = document.getElementById('keyRootSelect');
+      NOTE_NAMES.forEach((n, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = `Key: ${n}`; if (i === app.keyRoot) o.selected = true; kr.appendChild(o); });
+      renderScaleUI();
+
+      // Scale events
+      document.getElementById('scaleToggleBtn').addEventListener('click', () => { app.scaleEnabled = !app.scaleEnabled; renderScaleUI(); renderKeyboard(); });
+      document.getElementById('scaleSelect').addEventListener('change', e => { app.scaleId = e.target.value; app.scaleEnabled = true; renderScaleUI(); renderKeyboard(); });
+      document.getElementById('keyRootSelect').addEventListener('change', e => { app.keyRoot = Number(e.target.value); renderScaleUI(); renderKeyboard(); });
+      document.getElementById('sclFileInput').addEventListener('change', e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const parsed = parseScalaFile(String(r.result), f.name.replace(/\.scl$/i, ''));
+            SCALES.push(parsed); app.scaleId = parsed.id; app.scaleEnabled = true;
+            renderScaleUI(); renderKeyboard();
+          } catch (err) { document.getElementById('scaleInfo').textContent = `Scala error: ${err.message}`; }
+        };
+        r.readAsText(f); e.target.value = '';
+      });
+
+      // Bus-Surf File Drop / Picker
+      document.getElementById('busFileInput').addEventListener('change', e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          ROMS.custom = new Uint8Array(r.result);
+          ROMS.customName = f.name;
+          activeSlot().mode = 'custom';
+          document.getElementById('busFileLabel').textContent = `ROM: ${f.name} (${ROMS.custom.length.toLocaleString()} B)`;
+          renderEngineControls();
+        };
+        r.readAsArrayBuffer(f); e.target.value = '';
+      });
+
+      // Keyboard mode buttons
+      const syncKm = () => document.querySelectorAll('.km-btn').forEach(b => {
+        const act = b.dataset.km === app.kbdMode;
+        b.style.background = act ? 'var(--primary)' : 'transparent';
+        b.style.color = act ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+      });
+      document.querySelectorAll('.km-btn').forEach(b => b.addEventListener('click', () => { app.kbdMode = b.dataset.km; syncKm(); }));
+      syncKm();
+
+      // Slot & Mixer events
+      document.getElementById('slotCardA').addEventListener('click', e => { if (!e.target.closest('button,input,select')) selectSlot('A'); });
+      document.getElementById('slotCardB').addEventListener('click', e => { if (!e.target.closest('button,input,select')) selectSlot('B'); });
+      document.getElementById('slotOnA').addEventListener('click', () => { slots.A.enabled = !slots.A.enabled; syncMixerUI(); });
+      document.getElementById('slotOnB').addEventListener('click', () => { slots.B.enabled = !slots.B.enabled; syncMixerUI(); });
+      document.getElementById('slotMultA').addEventListener('change', e => { slots.A.clockMult = Number(e.target.value); });
+      document.getElementById('slotMultB').addEventListener('change', e => { slots.B.clockMult = Number(e.target.value); });
+      document.getElementById('volA').addEventListener('input', e => { slots.A.level = Number(e.target.value) / 100; });
+      document.getElementById('volB').addEventListener('input', e => { slots.B.level = Number(e.target.value) / 100; });
+      document.getElementById('panA').addEventListener('input', e => { slots.A.pan = Number(e.target.value) / 100; });
+      document.getElementById('panB').addEventListener('input', e => { slots.B.pan = Number(e.target.value) / 100; });
+
+      document.getElementById('crossSlider').addEventListener('input', e => {
+        app.crossDepth = Number(e.target.value);
+        document.getElementById('crossVal').textContent = `${app.crossDepth}%`;
+      });
+      document.getElementById('crossModeBtn').addEventListener('click', e => {
+        const order = ['MOD', 'RING', 'XOR'];
+        app.crossMode = order[(order.indexOf(app.crossMode) + 1) % order.length];
+        e.target.textContent = app.crossMode;
+      });
+
+      // Header events
+      document.getElementById('playBtn').addEventListener('click', () => togglePlay(true));
+      document.getElementById('resyncBtn').addEventListener('click', () => {
+        app.globalBeat = 0;
+        getEngine(slots.A.engineId).reset(slots.A.st);
+        getEngine(slots.B.engineId).reset(slots.B.st);
+      });
+      document.getElementById('bpmDown').addEventListener('click', () => setGlobalBpm(app.globalBpm - 1));
+      document.getElementById('bpmUp').addEventListener('click', () => setGlobalBpm(app.globalBpm + 1));
+      document.getElementById('globalBpmInput').addEventListener('change', e => setGlobalBpm(Number(e.target.value) || 120));
+      document.getElementById('tapBtn').addEventListener('click', tapTempo);
+      document.getElementById('linkDrawerBtn').addEventListener('click', () => document.getElementById('linkDrawer').classList.toggle('hidden'));
+      document.getElementById('vi49Btn').addEventListener('click', () => document.getElementById('vi49Drawer').classList.toggle('hidden'));
+      document.getElementById('vi49PadCh').addEventListener('change', e => { app.vi49PadCh = e.target.value; });
+      document.getElementById('browserLinkBtn').addEventListener('click', () => { app.browserLink = !app.browserLink; updateLinkUI(); });
+      document.getElementById('midiClockBtn').addEventListener('click', () => { app.midiClock = !app.midiClock; updateLinkUI(); });
+      document.getElementById('copyBridgeBtn').addEventListener('click', async e => {
+        try { await navigator.clipboard.writeText(NODE_BRIDGE); } catch (_) {}
+        e.target.textContent = 'Copied!'; setTimeout(() => { e.target.textContent = 'Copy Node Bridge'; }, 1400);
+      });
+      document.getElementById('linkWsBtn').addEventListener('click', e => {
+        if (linkWs) { linkWs.close(); linkWs = null; app.linkBridgeConnected = false; e.target.textContent = 'Connect Bridge'; updateLinkUI(); return; }
+        try {
+          linkWs = new WebSocket(document.getElementById('linkWsUrl').value.trim());
+          linkWs.onopen = () => { app.linkBridgeConnected = true; e.target.textContent = 'Disconnect'; updateLinkUI(); };
+          linkWs.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.bpm) setGlobalBpm(m.bpm, false); if (typeof m.beat === 'number') app.globalBeat = m.beat; } catch (_) {} };
+          linkWs.onclose = () => { app.linkBridgeConnected = false; linkWs = null; e.target.textContent = 'Connect Bridge'; updateLinkUI(); };
+        } catch (_) {}
+      });
+      document.getElementById('filterToggle').addEventListener('click', e => {
+        app.filterMode = app.filterMode === 'warm' ? 'raw' : 'warm';
+        e.target.textContent = app.filterMode === 'warm' ? 'DAC: Warm' : 'DAC: Raw';
+        if (dacFilter && audioCtx) dacFilter.frequency.setTargetAtTime(app.filterMode === 'warm' ? 4800 : 19500, audioCtx.currentTime, 0.02);
+      });
+      document.getElementById('midiBtn').addEventListener('click', () => connectMidi(false));
+      document.getElementById('volSlider').addEventListener('input', e => {
+        app.volume = Number(e.target.value) / 100;
+        if (masterGain && audioCtx && app.isPlaying) masterGain.gain.setTargetAtTime(app.volume, audioCtx.currentTime, 0.02);
+      });
+      document.getElementById('exportBtn').addEventListener('click', exportWav);
+      document.getElementById('mutateBtn').addEventListener('click', mutateActiveEngine);
+      document.getElementById('resetEngBtn').addEventListener('click', () => getEngine(activeSlot().engineId).reset(activeSlot().st));
+
+      document.getElementById('latchBtn').addEventListener('click', e => {
+        app.kbdLatch = !app.kbdLatch;
+        e.target.textContent = app.kbdLatch ? 'Hold: ON' : 'Hold: OFF';
+        e.target.style.background = app.kbdLatch ? 'var(--primary)' : 'var(--secondary)';
+        e.target.style.color = app.kbdLatch ? 'var(--primary-foreground)' : 'var(--secondary-foreground)';
+        if (!app.kbdLatch) { rt.activeNotes.length = 0; applyTopNote(); highlightKeys(); }
+      });
+      document.getElementById('octDown').addEventListener('click', () => { app.kbdOctave = Math.max(1, app.kbdOctave - 1); document.getElementById('octLabel').textContent = `Oct ${app.kbdOctave}`; renderKeyboard(); });
+      document.getElementById('octUp').addEventListener('click', () => { app.kbdOctave = Math.min(5, app.kbdOctave + 1); document.getElementById('octLabel').textContent = `Oct ${app.kbdOctave}`; renderKeyboard(); });
+
+      syncMixerUI();
+      renderEngineControls();
+      renderKeyboard();
+      updateLinkUI();
+    }
+
+    mountUI();
+    initLink();
+    connectMidi(true);
+    requestAnimationFrame(drawFrame);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+:root {
+  color-scheme: dark;
+  --background: #0c0f14;
+  --content: #10141c;
+  --card: #151a24;
+  --sidebar: #12161f;
+  --border: #252c3b;
+  --card-border: #1e2533;
+  --foreground: #eef2f8;
+  --muted-foreground: #8f9bb3;
+  --placeholder: #626e85;
+  --code-foreground: #dce4f2;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: #1d2432;
+  --secondary-foreground: #dbe3f0;
+  --accent: #222b3c;
+  --link: #60a5fa;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --chart-1: #3b82f6;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #ef4444;
+  --chart-5: #06b6d4;
+  --chart-6: #ec4899;
+}
+
+:root.light {
+  color-scheme: light;
+  --background: #f4f6fa;
+  --content: #f8fafc;
+  --card: #ffffff;
+  --sidebar: #f1f5f9;
+  --border: #dbe2ec;
+  --card-border: #e6ecf4;
+  --foreground: #0f172a;
+  --muted-foreground: #5b677c;
+  --placeholder: #94a3b8;
+  --code-foreground: #1e293b;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f7;
+  --secondary-foreground: #1e293b;
+  --accent: #e2e8f0;
+  --link: #2563eb;
+  --success: #059669;
+  --warning: #d97706;
+  --error: #dc2626;
+  --chart-1: #2563eb;
+  --chart-2: #059669;
+  --chart-3: #d97706;
+  --chart-4: #dc2626;
+  --chart-5: #0891b2;
+  --chart-6: #db2777;
+}
+
+html, body {
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+select option, select optgroup {
+  background-color: var(--card);
+  color: var(--foreground);
+}
+
+.studio-topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.studio-nav-pill {
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.studio-nav-pill.is-active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
