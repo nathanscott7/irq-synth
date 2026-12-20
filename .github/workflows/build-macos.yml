@@ -30,7 +30,7 @@ jobs:
 
   build-macos:
     name: Build macOS Universal App + AU / VST3 / AUv3 (.dmg)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
