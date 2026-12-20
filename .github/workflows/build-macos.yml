@@ -1,0 +1,133 @@
+name: Build macOS App & Plugins
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'native/**'
+      - '.github/workflows/build-macos.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/build-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dsp-tests-linux:
+    name: C++20 DSP Unit Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure & Build DSP Tests
+        run: |
+          cmake -S native -B native/build-tests -DCMAKE_BUILD_TYPE=Release -DIRQ_BUILD_PLUGIN=OFF -DIRQ_BUILD_TESTS=ON
+          cmake --build native/build-tests --config Release -j
+      - name: Run DSP Tests
+        run: ctest --test-dir native/build-tests --output-on-failure -V
+
+  build-macos:
+    name: Build macOS Universal App + AU / VST3 / AUv3 (.dmg)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE FetchContent Source
+        uses: actions/cache@v4
+        with:
+          path: native/build/_deps/juce-src
+          key: juce-8.0.18-security-macos
+
+      - name: Configure CMake (Universal arm64 + x86_64)
+        run: |
+          cmake -S native -B native/build \
+            -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DIRQ_BUILD_PLUGIN=ON \
+            -DIRQ_BUILD_TESTS=ON \
+            -DIRQ_BUILD_AUV3=ON
+
+      - name: Build Standalone, AU, VST3, AUv3 & DSP Tests (Release)
+        run: |
+          cmake --build native/build --config Release -- -quiet CODE_SIGNING_ALLOWED=NO
+
+      - name: Run C++20 DSP Unit Tests on macOS
+        run: ctest --test-dir native/build -C Release --output-on-failure -V
+
+      - name: Ad-Hoc Sign & Stage macOS DMG Bundle
+        run: |
+          set -euo pipefail
+          ART_DIR="native/build/IRQ_artefacts/Release"
+          STAGE="dist/IRQ-Synth-macOS"
+          mkdir -p "$STAGE/Plugins"
+
+          cp -R "$ART_DIR/Standalone/IRQ.app" "$STAGE/IRQ.app"
+          cp -R "$ART_DIR/AU/IRQ.component" "$STAGE/Plugins/IRQ.component"
+          cp -R "$ART_DIR/VST3/IRQ.vst3" "$STAGE/Plugins/IRQ.vst3"
+
+          # Ensure AUv3 extension is embedded inside IRQ.app if built separately
+          if [ -d "$ART_DIR/AUv3/IRQ.appex" ] && [ ! -d "$STAGE/IRQ.app/Contents/PlugIns/IRQ.appex" ]; then
+            mkdir -p "$STAGE/IRQ.app/Contents/PlugIns"
+            cp -R "$ART_DIR/AUv3/IRQ.appex" "$STAGE/IRQ.app/Contents/PlugIns/IRQ.appex"
+          fi
+
+          # Ad-hoc sign all bundles for Apple Silicon execution
+          if [ -d "$STAGE/IRQ.app/Contents/PlugIns/IRQ.appex" ]; then
+            codesign --force --deep --sign - "$STAGE/IRQ.app/Contents/PlugIns/IRQ.appex"
+          fi
+          codesign --force --deep --sign - "$STAGE/IRQ.app"
+          codesign --force --deep --sign - "$STAGE/Plugins/IRQ.component"
+          codesign --force --deep --sign - "$STAGE/Plugins/IRQ.vst3"
+
+          ln -s /Applications "$STAGE/Applications"
+
+          cat << 'EOF' > "$STAGE/Install Plugins.command"
+          #!/bin/bash
+          set -e
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/VST3"
+          rm -rf "$HOME/Library/Audio/Plug-Ins/Components/IRQ.component"
+          rm -rf "$HOME/Library/Audio/Plug-Ins/VST3/IRQ.vst3"
+          cp -R "$DIR/Plugins/IRQ.component" "$HOME/Library/Audio/Plug-Ins/Components/"
+          cp -R "$DIR/Plugins/IRQ.vst3" "$HOME/Library/Audio/Plug-Ins/VST3/"
+          xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/Components/IRQ.component" 2>/dev/null || true
+          xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/VST3/IRQ.vst3" 2>/dev/null || true
+          if [ -d "/Applications/IRQ.app" ]; then
+            xattr -dr com.apple.quarantine "/Applications/IRQ.app" 2>/dev/null || true
+          fi
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          echo ""
+          echo "Installed IRQ.component (AU) and IRQ.vst3 (VST3) into ~/Library/Audio/Plug-Ins/."
+          echo "Restart Logic Pro / Ableton Live / GarageBand to load IRQ."
+          read -n 1 -s -r -p "Press any key to close..."
+          EOF
+          chmod +x "$STAGE/Install Plugins.command"
+
+          cat << 'EOF' > "$STAGE/README.txt"
+          IRQ — Interrupt Request (11-Engine Process-Hijacking Synthesizer)
+          macOS Universal Binary (Apple Silicon arm64 + Intel x86_64)
+
+          1. Drag IRQ.app into Applications to run Standalone (also registers AUv3).
+          2. Double-click "Install Plugins.command" to install:
+             - IRQ.component (Audio Unit for Logic Pro, GarageBand, Ableton Live)
+             - IRQ.vst3 (VST3 for Ableton Live, Reaper, Bitwig, Cubase)
+
+          Note on Gatekeeper (unsigned CI build):
+          If macOS warns that IRQ is from an unidentified developer, right-click
+          IRQ.app -> Open, or run:
+            xattr -dr com.apple.quarantine /Applications/IRQ.app
+          EOF
+
+          hdiutil create -volname "IRQ Synth" -srcfolder "$STAGE" -ov -format UDZO dist/IRQ-Synth-macOS-Universal.dmg
+          ls -lh dist/IRQ-Synth-macOS-Universal.dmg
+
+      - name: Upload macOS DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IRQ-Synth-macOS-Universal
+          path: dist/IRQ-Synth-macOS-Universal.dmg
+          retention-days: 90

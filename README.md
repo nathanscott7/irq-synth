@@ -37,3 +37,9 @@ npm install abletonlink ws
 npm run link-bridge
 ```
 Then open the **Link** panel in the app and click **Connect Bridge** (`ws://localhost:20880`).
+
+## Native macOS Standalone App & DAW Plugins (AU / VST3 / AUv3)
+A native C++20 + JUCE 8 port of **IRQ** lives in [`native/`](native/README.md) with automatic Universal Binary (`arm64` + `x86_64`) `.dmg` builds in GitHub Actions (`.github/workflows/build-macos.yml`).
+- Includes `IRQ.app` (Standalone + embedded AUv3), `IRQ.component` (Audio Unit for Logic Pro / GarageBand / Ableton Live), and `IRQ.vst3` (VST3).
+- Full DAW parameter automation, Host Tempo Sync, CoreMIDI + automatic Alesis VI49 mapping, persistent Scala `.scl` tuning, custom binary ROM loading, and Stereo WAV export.
+
